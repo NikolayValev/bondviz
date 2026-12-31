@@ -1,20 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
-import { Heatmap, colorRamp, dateTickIndices } from "@/components/charts/Heatmap";
-
-describe("colorRamp", () => {
-  it("maps 0 and 1 to the ramp endpoints", () => {
-    expect(colorRamp(0)).toBe("rgb(13, 27, 42)");
-    expect(colorRamp(1)).toBe("rgb(0, 214, 143)");
-  });
-  it("clamps out-of-range input", () => {
-    expect(colorRamp(-5)).toBe("rgb(13, 27, 42)");
-    expect(colorRamp(5)).toBe("rgb(0, 214, 143)");
-  });
-  it("treats non-finite input as 0", () => {
-    expect(colorRamp(NaN)).toBe("rgb(13, 27, 42)");
-  });
-});
+import { Heatmap, dateTickIndices } from "@/components/charts/Heatmap";
 
 describe("Heatmap", () => {
   it("renders one cell per (date, tenor) when given explicit dimensions", () => {
@@ -32,7 +18,7 @@ describe("Heatmap", () => {
       />,
     );
     expect(container.querySelectorAll("rect.heatmap-cell")).toHaveLength(6);
-    expect(container.querySelector("svg")?.getAttribute("aria-label")).toBe("test heatmap");
+    expect(container.querySelector("svg[role=img]")?.getAttribute("aria-label")).toBe("test heatmap");
   });
 
   it("renders all-null rows as grid-colored cells without crashing", () => {
@@ -87,16 +73,17 @@ describe("Heatmap", () => {
 });
 
 describe("dateTickIndices", () => {
-  it("always includes the first and last row", () => {
-    const ticks = dateTickIndices(250, 200);
+  it("always includes the first and last column", () => {
+    const ticks = dateTickIndices(104, 700);
     expect(ticks[0]).toBe(0);
-    expect(ticks[ticks.length - 1]).toBe(249);
+    expect(ticks.at(-1)).toBe(103);
+    expect(ticks).toHaveLength(8);
   });
-  it("keeps labels at least ~22px apart and never duplicates rows", () => {
-    expect(dateTickIndices(250, 60)).toEqual([0, 249]);
-    expect(dateTickIndices(3, 200)).toEqual([0, 1, 2]);
-    expect(dateTickIndices(1, 200)).toEqual([0]);
-    expect(dateTickIndices(0, 200)).toEqual([]);
+  it("labels fewer dates on a phone and never repeats one", () => {
+    expect(dateTickIndices(104, 200)).toEqual([0, 103]);
+    expect(dateTickIndices(3, 700)).toEqual([0, 1, 2]);
+    expect(dateTickIndices(1, 700)).toEqual([0]);
+    expect(dateTickIndices(0, 700)).toEqual([]);
   });
 });
 
@@ -116,7 +103,7 @@ describe("Heatmap axes", () => {
     );
     const dateLabels = Array.from(container.querySelectorAll("text.heatmap-date")).map((t) => t.textContent);
     expect(dateLabels.length).toBeGreaterThanOrEqual(2);
-    expect(dateLabels[0]).toMatch(/2025/);
+    expect(dateLabels[0]).toMatch(/Jan.*25/);
     const legend = container.querySelector("g.heatmap-legend");
     expect(legend?.textContent).toContain("4.00%");
     expect(legend?.textContent).toContain("4.50%");
@@ -140,13 +127,13 @@ describe("Heatmap readout", () => {
 
   it("walks dates and tenors by keyboard, starting at the latest date", () => {
     const { container } = render(<Heatmap {...props} />);
-    const svg = container.querySelector("svg") as SVGSVGElement;
+    const svg = container.querySelector("svg[role=img]") as SVGSVGElement;
     const live = container.querySelector("[aria-live]") as HTMLElement;
     fireEvent.keyDown(svg, { key: "ArrowRight" });
     expect(live.textContent).toBe("Oct 14, 2026, 2Y: 4.80%");
-    fireEvent.keyDown(svg, { key: "ArrowRight" });
-    expect(live.textContent).toBe("Oct 14, 2026, 10Y: no data");
     fireEvent.keyDown(svg, { key: "ArrowUp" });
+    expect(live.textContent).toBe("Oct 14, 2026, 10Y: no data");
+    fireEvent.keyDown(svg, { key: "ArrowLeft" });
     expect(live.textContent).toBe("Oct 13, 2026, 10Y: 5.15%");
     fireEvent.keyDown(svg, { key: "Home" });
     expect(live.textContent).toBe("Oct 12, 2026, 10Y: 5.10%");
@@ -157,9 +144,10 @@ describe("Heatmap readout", () => {
 
   it("reads the cell under the pointer without announcing it", () => {
     const { container } = render(<Heatmap {...props} />);
-    const svg = container.querySelector("svg") as SVGSVGElement;
-    // Plot is 64px in and 8px down; cells are (500 − 64 − 12) / 2 = 212 wide, (300 − 8 − 64) / 3 = 76 tall.
-    fireEvent.pointerMove(svg, { clientX: 64 + 212 + 10, clientY: 8 + 76 + 10 });
+    const svg = container.querySelector("svg[role=img]") as SVGSVGElement;
+    // Plot is 40px in and 30px down; cells are (500 − 40 − 8) / 3 ≈ 151 wide and (300 − 30 − 28) / 2
+    // = 121 tall, with the longest maturity on top.
+    fireEvent.pointerMove(svg, { clientX: 40 + 151 + 10, clientY: 30 + 10 });
     const box = container.querySelector("div[aria-hidden='true'].absolute") as HTMLElement;
     expect(box.textContent).toBe("Oct 13, 202610Y5.15%");
     expect(container.querySelector("[aria-live]")?.textContent).toBe("");

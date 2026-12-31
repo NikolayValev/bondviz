@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import { TOOLS } from "@/lib/tools";
 import { SOURCE_URL } from "@/lib/site";
+import { button } from "@/components/ui/button";
 import { searchPalette, type PaletteItem } from "@/lib/paletteSearch";
 
 /** Window event that opens the palette (dispatched by the nav button). */
@@ -11,9 +12,9 @@ export const OPEN_PALETTE_EVENT = "bondviz:open-palette";
 const ITEMS: PaletteItem[] = [
   { id: "home", title: "Home", hint: "Overview", keywords: "market snapshot kpis start", href: "/" },
   ...TOOLS.map((t) => ({ id: t.href, title: t.title, hint: t.group, keywords: `${t.nav} ${t.description}`, href: t.href })),
-  { id: "about", title: "Methodology", hint: "About", keywords: "about math formulas conventions how it works", href: "/about" },
+  { id: "about", title: "Methods", hint: "About", keywords: "about methodology math formulas conventions how it works", href: "/about" },
   { id: "styleguide", title: "Design system", hint: "About", keywords: "styleguide tokens components charts", href: "/styleguide" },
-  { id: "source", title: "Source on GitHub", hint: "External", keywords: "code repository repo", href: SOURCE_URL, external: true },
+  { id: "source", title: "Source code", hint: "GitHub", keywords: "github repository repo", href: SOURCE_URL, external: true },
 ];
 
 /**
@@ -102,7 +103,7 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[color-mix(in_srgb,var(--text)_30%,transparent)] px-4 pt-[12svh] dark:bg-[color-mix(in_srgb,black_60%,transparent)]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close();
       }}
@@ -111,10 +112,10 @@ export function CommandPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Go to a page"
-        className="w-full max-w-lg overflow-hidden rounded-[var(--radius)] border border-[var(--panel-border-strong)] bg-[var(--panel)] shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-xl border border-line-strong bg-raised"
       >
-        <div className="flex items-center gap-2 border-b border-[var(--panel-border)] px-4">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-[var(--faint)]" aria-hidden="true">
+        <div className="flex items-center gap-2 border-b border-line px-4">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-faint" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
@@ -126,19 +127,21 @@ export function CommandPalette() {
             aria-autocomplete="list"
             aria-activedescendant={results.length ? optionId(activeIndex) : undefined}
             aria-label="Search pages"
-            placeholder="Jump to a tool…"
+            placeholder="Go to a page…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(0);
             }}
             onKeyDown={onKeyDown}
-            className="w-full bg-transparent py-3.5 text-[var(--text)] outline-none placeholder:text-[var(--faint)]"
+            className="w-full bg-transparent py-3.5 text-base outline-none placeholder:text-faint"
           />
-          <kbd className="tabnum rounded border border-[var(--panel-border)] px-1.5 py-0.5 text-[0.65rem] text-[var(--faint)]">esc</kbd>
+          <button type="button" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={close} className={button("quiet", "-mr-2.5")}>
+            Close
+          </button>
         </div>
-        <ul id={listId} role="listbox" aria-label="Pages" className="max-h-[50vh] overflow-y-auto p-1.5">
-          {results.length === 0 && <li className="px-3 py-6 text-center text-sm text-[var(--muted)]">No matching page.</li>}
+        <ul id={listId} role="listbox" aria-label="Pages" className="max-h-[50svh] overflow-y-auto p-1.5">
+          {results.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted">No matching page.</li>}
           {results.map((item, i) => (
             <li
               key={item.id}
@@ -148,20 +151,15 @@ export function CommandPalette() {
               onMouseMove={() => setActive(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => go(item)}
-              className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm ${
-                i === activeIndex ? "bg-[var(--accent-dim)] text-[var(--text)]" : "text-[var(--muted)]"
+              className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2.5 text-sm ${
+                i === activeIndex ? "bg-accent-tint text-text" : "text-muted"
               }`}
             >
               <span>{item.title}</span>
-              <span className="eyebrow text-[var(--muted)]">{item.hint}</span>
+              <span className="text-muted">{item.hint}</span>
             </li>
           ))}
         </ul>
-        <div className="flex gap-4 border-t border-[var(--panel-border)] px-4 py-2 text-xs text-[var(--faint)]">
-          <span>↑↓ to move</span>
-          <span>↵ to open</span>
-          <span className="ml-auto">⌘K / Ctrl-K anywhere</span>
-        </div>
       </div>
     </div>
   );

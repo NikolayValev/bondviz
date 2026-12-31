@@ -1,360 +1,280 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Card } from "@/components/ui/Card";
-import { AUTHOR, SOURCE_URL, pageMetadata } from "@/lib/site";
+import { AUTHOR, SOURCE_URL, TREASURY_URL, pageMetadata } from "@/lib/site";
 
 export const metadata = pageMetadata({
-  title: "Methodology",
+  title: "Methods",
   description:
-    "How BondViz works: data sources, compounding conventions, and the formulas behind pricing, the curve bootstrap, carry, the recession signal and PCA.",
+    "How BondViz works out its numbers: data sources, yield conventions, and the formulas behind pricing, the zero curve, carry, the recession signal and curve factors.",
   path: "/about",
 });
 
 const SECTIONS = [
-  { id: "conventions", title: "Conventions" },
   { id: "data", title: "Data" },
-  { id: "pricing", title: "Bond pricing & risk" },
+  { id: "conventions", title: "Conventions" },
+  { id: "pricing", title: "Bond pricing and risk" },
   { id: "krd", title: "Key-rate durations" },
-  { id: "bootstrap", title: "Curve bootstrap" },
+  { id: "portfolio", title: "Portfolio risk" },
+  { id: "curve", title: "Zero and forward rates" },
   { id: "shocks", title: "Curve shocks" },
-  { id: "carry", title: "Carry & roll-down" },
+  { id: "carry", title: "Carry and roll-down" },
   { id: "signal", title: "Recession signal" },
-  { id: "relative", title: "Today vs history" },
-  { id: "pca", title: "Yield-curve PCA" },
-  { id: "portfolio", title: "Portfolio" },
-  { id: "command", title: "Command panel" },
-  { id: "sharing", title: "Shareable links" },
-  { id: "engineering", title: "How it's built" },
-  { id: "limits", title: "Simplifications" },
+  { id: "pca", title: "Curve factors" },
+  { id: "stocks", title: "Stock comparison" },
+  { id: "assistant", title: "Chart assistant" },
+  { id: "limits", title: "What’s left out" },
+  { id: "engineering", title: "How it’s built" },
 ];
 
 function Formula({ children }: { children: ReactNode }) {
   return (
-    <div className="tabnum my-3 overflow-x-auto rounded-[var(--radius)] border border-[var(--panel-border)] bg-[var(--panel-2)] px-4 py-3 text-sm text-[var(--text)]">
+    <div tabIndex={0} role="group" aria-label="Formula" className="overflow-x-auto rounded-md bg-panel px-4 py-3 whitespace-nowrap text-text [&_sub]:text-[0.75em] [&_sup]:text-[0.75em]">
       {children}
     </div>
   );
 }
 
-function Section({ id, title, tool, children }: { id: string; title: string; tool?: string; children: ReactNode }) {
+function Section({ id, title, tool, children }: { id: string; title: string; tool?: { href: string; label: string }; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-24">
-      <Card>
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="text-xl">{title}</h2>
-          {tool && (
-            <Link href={tool} className="shrink-0 text-sm text-[var(--accent)] hover:underline">
-              Open tool →
-            </Link>
-          )}
-        </div>
-        <div className="mt-3 space-y-3 text-[var(--muted)] [&_strong]:text-[var(--text)]">{children}</div>
-      </Card>
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 border-t border-line-strong pt-4">
+      <h2 id={`${id}-title`} className="text-xl sm:text-2xl">
+        {title}
+      </h2>
+      <div className="mt-3 max-w-[68ch] space-y-4 text-muted [&_strong]:font-semibold [&_strong]:text-text">{children}</div>
+      {tool && (
+        <p className="mt-4">
+          <Link href={tool.href} className="link">
+            {tool.label}
+          </Link>
+        </p>
+      )}
     </section>
   );
 }
 
+const Out = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a href={href} target="_blank" rel="noreferrer" className="link">
+    {children}
+  </a>
+);
+
 export default function AboutPage() {
   return (
-    <div className="space-y-8">
-      <header className="rise">
-        <div className="eyebrow">Methodology</div>
-        <h1 className="mt-2 text-3xl sm:text-4xl">About the math</h1>
-        <p className="mt-3 max-w-2xl text-lg text-[var(--muted)]">
-          BondViz turns the U.S. Treasury&apos;s daily par-yield curve into a set of fixed-income
-          tools. This page documents the data, the conventions and every formula the app uses, so
-          each number on screen can be traced back to its definition.
-        </p>
-        <p className="mt-3 text-sm text-[var(--muted)]">
-          Built by{" "}
-          <a href={AUTHOR.url} className="text-[var(--accent)] underline decoration-[var(--accent-ring)] underline-offset-4 hover:decoration-current">
-            {AUTHOR.name}
-          </a>{" "}
-          ·{" "}
-          <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline decoration-[var(--accent-ring)] underline-offset-4 hover:decoration-current">
-            Source on GitHub
-          </a>{" "}
-          ·{" "}
-          <Link href="/styleguide" className="text-[var(--accent)] underline decoration-[var(--accent-ring)] underline-offset-4 hover:decoration-current">
-            Design system
-          </Link>
+    <div className="space-y-14">
+      <header className="max-w-[44rem]">
+        <h1 className="text-3xl sm:text-4xl">Methods</h1>
+        <p className="mt-3 text-base text-muted sm:text-lg">
+          Where the data comes from, which market conventions the site follows, and the formula behind each number. It’s all in the{" "}
+          <Out href={`${SOURCE_URL}/tree/main/web/lib`}>source code</Out> too, with tests.
         </p>
       </header>
 
-      <nav aria-label="On this page" className="flex flex-wrap gap-2 text-sm">
-        {SECTIONS.map((s) => (
-          <a
-            key={s.id}
-            href={`#${s.id}`}
-            className="rounded-full border border-[var(--panel-border)] px-3 py-1 text-[var(--muted)] transition-colors hover:bg-white/5 hover:text-[var(--text)]"
-          >
-            {s.title}
-          </a>
-        ))}
-      </nav>
+      <div className="grid grid-cols-1 gap-x-16 gap-y-12 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="On this page" className="lg:sticky lg:top-20 lg:self-start">
+          <ul className="grid grid-cols-2 gap-x-6 sm:grid-cols-3 lg:block">
+            {SECTIONS.map((s) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`} className="block py-1.5 text-sm text-muted hover:text-text hover:underline pointer-coarse:py-3">
+                  {s.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-      <Section id="conventions" title="Conventions">
-        <p>
-          <strong>Pricing and risk use continuous compounding.</strong> A cashflow due in t years is
-          discounted by e<sup>−y·t</sup>. That keeps duration and convexity in their cleanest form
-          and matches the original Python model and its C++ extension.
-        </p>
-        <p>
-          <strong>The curve bootstrap is the one exception.</strong> Treasury par yields are quoted as
-          semiannual-coupon bond yields, so the bootstrap treats them as such and reports
-          annual-compounded zero and forward rates. The two conventions are never mixed in one
-          calculation.
-        </p>
-        <p>
-          Yields are shown in percent, spreads and shocks in basis points (1 bp = 0.01%), and money in
-          dollars per the face value you enter.
-        </p>
-      </Section>
+        <div className="min-w-0 space-y-14">
+          <Section id="data" title="Data">
+            <p>
+              <strong>Treasury yields</strong> are the <Out href={TREASURY_URL}>daily par yield curve</Out> the U.S. Treasury publishes each business day, from one month to 30 years.
+              The server reads one XML feed per year, checks the current year every hour and past years every week. If a year can’t be loaded, the page says so.
+            </p>
+            <p>
+              <strong>Stock prices</strong> are daily bars from Polygon.io, adjusted for splits. The key stays on the server.
+            </p>
+            <p>
+              <strong>Recession dates</strong> are the peaks and troughs set by the National Bureau of Economic Research (NBER), kept by hand in the code.
+            </p>
+          </Section>
 
-      <Section id="data" title="Data">
-        <p>
-          <strong>U.S. Treasury daily par yield curve</strong> (home.treasury.gov, no API key): 1M to
-          30Y, one XML feed per calendar year. Server routes fetch, parse and cache it: the current
-          year refreshes hourly and past years weekly. Multi-year windows fetch years in parallel, and
-          a failed year degrades to a gap rather than an error. Dates are read as calendar dates,
-          independent of the server&apos;s timezone.
-        </p>
-        <p>
-          <strong>Polygon.io</strong> supplies daily stock bars. The API key lives only in a server
-          route and never reaches the browser.
-        </p>
-        <p>
-          Tenor labels (1M … 30Y) map to maturities in years through one table shared by every page,
-          so the curve, carry, PCA and the command panel all agree on what &quot;5Y&quot; means.
-        </p>
-      </Section>
+          <Section id="conventions" title="Conventions">
+            <p>
+              <strong>Yields are bond-equivalent</strong>, the way the Treasury and the market quote them: compounded once per coupon period. A bond whose coupon equals its yield is worth
+              exactly 100. The pricing page can switch to continuous compounding, which is what the original Python model used.
+            </p>
+            <p>
+              <strong>Zero and forward rates are annually compounded.</strong> They come out of the zero-curve calculation below and are never mixed with quoted yields in one formula.
+            </p>
+            <p>
+              Spreads and moves are in basis points (bps): 100 bps is one percentage point. Spreads are named the way traders name them: 2s10s is the 10-year yield minus the 2-year, 3m10y
+              the 10-year minus the 3-month.
+            </p>
+          </Section>
 
-      <Section id="pricing" title="Bond pricing & risk" tool="/pricing">
-        <p>
-          A bond with face F, annual coupon rate c, maturity T and payment frequency m pays c·F/m at
-          times 1/m, 2/m, … T, plus F at T. Every analytic below is computed from that one cashflow
-          schedule, so price and risk always agree.
-        </p>
-        <Formula>
-          P = Σ CF<sub>i</sub> · e<sup>−y·t<sub>i</sub></sup>
-        </Formula>
-        <Formula>
-          D<sub>Mac</sub> = Σ t<sub>i</sub> · CF<sub>i</sub> · e<sup>−y·t<sub>i</sub></sup> / P &nbsp;&nbsp;
-          (= modified duration under continuous compounding)
-        </Formula>
-        <Formula>
-          C = Σ t<sub>i</sub><sup>2</sup> · CF<sub>i</sub> · e<sup>−y·t<sub>i</sub></sup> / P &nbsp;&nbsp;·&nbsp;&nbsp;
-          DV01 ≈ D · P · 0.0001
-        </Formula>
-        <p>
-          <strong>Scenarios</strong> reprice the bond exactly at each parallel shift and compare it
-          with the second-order approximation, which shows how convexity bends the line:
-        </p>
-        <Formula>
-          ΔP / P ≈ −D · Δy + ½ · C · Δy<sup>2</sup>
-        </Formula>
-        <p>
-          <strong>Yield from price</strong> is solved by bisection, which is safe because price falls
-          monotonically as yield rises. <strong>Holding-period return</strong> collects coupons to
-          the horizon (held, not reinvested, to keep the breakdown transparent) and revalues the
-          remaining bond at the shifted yield.
-        </p>
-      </Section>
+          <Section id="pricing" title="Bond pricing and risk" tool={{ href: "/pricing", label: "Open bond pricing" }}>
+            <p>
+              A bond pays its coupon m times a year and its face value at the end. Its price is the sum of those payments CF<sub>i</sub>, each due in t<sub>i</sub> years, discounted at the
+              yield y:
+            </p>
+            <Formula>
+              P = Σ CF<sub>i</sub> · (1 + y/m)<sup>−m·t<sub>i</sub></sup>
+            </Formula>
+            <p>
+              <strong>Macaulay duration</strong> is the average wait for the money, weighted by present value. Dividing by one period’s growth gives <strong>modified duration</strong>, the
+              percentage the price falls per percentage point of yield. <strong>Convexity</strong> measures how that sensitivity itself changes, and <strong>DV01</strong> is the dollar loss
+              per basis point.
+            </p>
+            <Formula>
+              D<sub>mac</sub> = Σ t<sub>i</sub> · PV<sub>i</sub> / P &nbsp;&nbsp;&nbsp; D = D<sub>mac</sub> / (1 + y/m) &nbsp;&nbsp;&nbsp; DV01 = D · P · 0.0001
+            </Formula>
+            <Formula>
+              C = Σ t<sub>i</sub> · (t<sub>i</sub> + 1/m) · PV<sub>i</sub> / (P · (1 + y/m)<sup>2</sup>)
+            </Formula>
+            <p>
+              <strong>Scenarios</strong> discount every payment again at the new yield. The estimate beside them uses only the two risk numbers, so you can see how good the shortcut is:
+            </p>
+            <Formula>
+              ΔP / P ≈ −D · Δy + ½ · C · Δy<sup>2</sup>
+            </Formula>
+            <p>
+              <strong>Holding-period return</strong> collects the coupons, reinvests them at the starting yield, and values what remains of the bond at the new yield. If the yield never
+              changes, the return per year is exactly the yield you bought at.
+            </p>
+          </Section>
 
-      <Section id="krd" title="Key-rate durations" tool="/pricing">
-        <p>
-          Duration says how much a bond moves for a <em>parallel</em> shift. Key-rate durations split
-          that into curve buckets: how much it moves when only one key tenor (3M, 6M, 1Y, 2Y, 3Y, 5Y,
-          7Y, 10Y, 20Y, 30Y) moves. Each key k gets a &quot;tent&quot; weight w<sub>k</sub>(t) that is 1
-          at its tenor and falls linearly to 0 at the neighbouring keys:
-        </p>
-        <Formula>
-          KRD<sub>k</sub> = Σ t<sub>i</sub> · w<sub>k</sub>(t<sub>i</sub>) · CF<sub>i</sub> · e<sup>−y·t<sub>i</sub></sup> / P
-          &nbsp;&nbsp;·&nbsp;&nbsp; Σ<sub>k</sub> w<sub>k</sub>(t) = 1 ⇒ Σ<sub>k</sub> KRD<sub>k</sub> = D
-        </Formula>
-        <p>
-          That is the exact limit of bumping one key rate by 1bp and repricing (the tests check it
-          against a ±1bp reprice). Because the tents sum to one, the buckets add back up to the
-          bond&apos;s duration, and their dollar DV01s to its DV01; the page shows that check under the
-          chart. A portfolio&apos;s key-rate DV01s are the holdings&apos; dollars added together.
-        </p>
-      </Section>
+          <Section id="krd" title="Key-rate durations">
+            <p>
+              Duration assumes every yield moves together. Key-rate durations split that risk by maturity: how much the price reacts if only one point of the curve moves. Each point k has a
+              weight w<sub>k</sub> that is 1 at its own maturity and falls in a straight line to 0 at its neighbors.
+            </p>
+            <Formula>
+              KRD<sub>k</sub> = Σ t<sub>i</sub> · w<sub>k</sub>(t<sub>i</sub>) · PV<sub>i</sub> / (P · (1 + y/m)) &nbsp;&nbsp;&nbsp; Σ<sub>k</sub> KRD<sub>k</sub> = D
+            </Formula>
+            <p>The weights always add up to one, so the pieces add back up to the bond’s duration. The chart states that total as a check.</p>
+          </Section>
 
-      <Section id="bootstrap" title="Curve bootstrap" tool="/yield-curve">
-        <p>
-          Par yields are filled in onto a half-year grid (flat beyond the ends). Each node is a par
-          bond with semiannual coupon c = r/2 priced at 1, which pins down its discount factor given
-          all earlier ones:
-        </p>
-        <Formula>
-          DF<sub>n</sub> = (1 − c · Σ<sub>k&lt;n</sub> DF<sub>k</sub>) / (1 + c)
-        </Formula>
-        <Formula>
-          zero(T) = DF(T)<sup>−1/T</sup> − 1 &nbsp;&nbsp;·&nbsp;&nbsp; fwd<sub>6m</sub> = (DF<sub>n−1</sub> / DF<sub>n</sub>)<sup>2</sup> − 1
-        </Formula>
-        <p>
-          How the gaps between quoted tenors are filled matters for the forward curve. Since
-          fwd ≈ zero + T · dzero/dT, any kink in the par curve becomes a jump in the forwards, scaled
-          up by maturity. Linear interpolation, which the Python reference uses, kinks at every tenor
-          and puts a visible spike in the forwards at 20Y. The explorer therefore defaults to a
-          monotone cubic (Fritsch–Carlson PCHIP): it passes through every quoted yield, keeps a
-          continuous slope, and never overshoots the data. Linear stays one click away for comparison.
-        </p>
-        <p>
-          The explorer also shows the latest curve against 1, 3, 6 and 12 months ago, the 2s10s and
-          3m10y spreads over time, and a date × tenor heatmap of the whole window.
-        </p>
-      </Section>
+          <Section id="portfolio" title="Portfolio risk" tool={{ href: "/portfolio", label: "Open portfolio risk" }}>
+            <p>
+              Each bond is priced on its own. Duration, convexity, yield and maturity are averages weighted by market value. DV01 is in dollars, so it simply adds up, as do key-rate DV01s.
+              Scenarios move every yield by the same amount and reprice every bond.
+            </p>
+          </Section>
 
-      <Section id="shocks" title="Curve shocks" tool="/yield-curve">
-        <p>
-          The scenario builder applies named shapes to today&apos;s curve. Every shape is defined on
-          one coordinate, u(t): maturity on a log scale, −1 at 1M, 0 at a 5Y pivot and +1 at 30Y, so the
-          short tenors are spread out the way the curve is quoted. With size s in bps:
-        </p>
-        <Formula>
-          parallel ±s &nbsp;·&nbsp; bull steepener −s·(1−u)/2 &nbsp;·&nbsp; bear steepener +s·(1+u)/2
-          &nbsp;·&nbsp; bull flattener −s·(1+u)/2 &nbsp;·&nbsp; bear flattener +s·(1−u)/2 &nbsp;·&nbsp;
-          twist s·u &nbsp;·&nbsp; butterfly s·(2|u| − 1)
-        </Formula>
-        <p>
-          Benchmark 2Y, 5Y, 10Y and 30Y bonds (coupon equal to today&apos;s yield) are repriced exactly
-          at their own tenor&apos;s shifted yield, next to the duration-convexity estimate.
-        </p>
-      </Section>
+          <Section id="curve" title="Zero and forward rates" tool={{ href: "/yield-curve", label: "Open the yield curve" }}>
+            <p>
+              A par yield averages over all of a bond’s payments. A <strong>zero rate</strong> applies to a single payment, and a <strong>forward rate</strong> to a single future half-year.
+              Both follow from pricing par bonds one half-year at a time: with r the par yield and c = r/2 the coupon, each discount factor DF<sub>n</sub> depends only on the earlier ones.
+            </p>
+            <Formula>
+              DF<sub>n</sub> = (1 − c · Σ<sub>k&lt;n</sub> DF<sub>k</sub>) / (1 + c)
+            </Formula>
+            <Formula>
+              zero(T) = DF(T)<sup>−1/T</sup> − 1 &nbsp;&nbsp;&nbsp; forward<sub>n</sub> = (DF<sub>n−1</sub> / DF<sub>n</sub>)<sup>2</sup> − 1
+            </Formula>
+            <p>
+              The Treasury quotes only a dozen maturities, so the half-years between them have to be filled in. Straight lines put a kink at every quote, and forward rates turn each kink
+              into a jump. The default is a smooth curve (monotone cubic, also called PCHIP) that passes through every quote without overshooting. You can switch to straight lines to
+              compare.
+            </p>
+          </Section>
 
-      <Section id="carry" title="Carry & roll-down" tool="/carry">
-        <p>
-          For a holding horizon h and a <strong>static curve</strong>, a bond bought at maturity T
-          earns its yield and, as it ages to T − h, rolls down to a lower yield and gains price:
-        </p>
-        <Formula>
-          carry = y(T) · h &nbsp;&nbsp;·&nbsp;&nbsp; roll = D(T−h) · (y(T) − y(T−h)) &nbsp;&nbsp;·&nbsp;&nbsp;
-          breakeven = (carry + roll) / D(T−h)
-        </Formula>
-        <p>
-          D(T−h) is the duration of a par bond at the rolled maturity. Breakeven is how far yields can
-          rise over the horizon before the trade returns zero. Tenors shorter than the horizon, or
-          that would roll below the shortest point on the curve, are excluded rather than shown with
-          a meaningless zero.
-        </p>
-      </Section>
+          <Section id="shocks" title="Curve shocks">
+            <p>
+              Each named shock is a shape of size s along one coordinate, u: maturity on a log scale, running from −1 at one month through 0 at five years to +1 at 30 years. A twist, for
+              example, moves each yield by s·u, and a bear steepener by s·(1 + u)/2.
+            </p>
+            <p>The Treasuries in the table start at par and are repriced exactly at their own shifted yield. The shapes are stylized; they aren’t fitted to past moves.</p>
+          </Section>
 
-      <Section id="signal" title="Recession signal" tool="/signal">
-        <p>
-          The curve is <strong>inverted</strong> when the 10-year yield is at or below the 3-month
-          yield (10y − 3m ≤ 0). Daily data breaks one inversion into many short runs: the spread dips
-          below zero, recovers for a few days and dips again. Counting each run as a signal would turn
-          five inversions since 1990 into more than forty, so runs less than six months apart are
-          merged into one <strong>period</strong>, with its inverted days, number of runs and deepest
-          point recorded.
-        </p>
-        <p>
-          A recession <strong>follows</strong> a period if an NBER-dated recession starts after its
-          first inverted day and no later than 24 months after its last; one already under way when
-          the curve inverted doesn&apos;t count. Measuring the window from the end credits long
-          inversions that run right up to a downturn; the <strong>lead</strong> is counted from the
-          first inverted day. A period whose 24 months haven&apos;t passed yet is reported as too
-          early to tell rather than as a miss, and recessions without two years of data before them
-          (1990) aren&apos;t scored. The NBER peak-to-trough dates are maintained by hand, and the chart
-          shades them behind every daily spread since 1990.
-        </p>
-      </Section>
+          <Section id="carry" title="Carry and roll-down" tool={{ href: "/carry", label: "Open carry and roll-down" }}>
+            <p>
+              Suppose the curve doesn’t change for a period h. A bond of maturity T earns its yield. It also becomes a bond of maturity T − h, which usually yields less, so its price rises:
+              that is the roll-down. Buying it with borrowed money costs the repo rate, counted on actual days over a 360-day year.
+            </p>
+            <Formula>
+              income = y(T) · h &nbsp;&nbsp;&nbsp; roll-down = D(T−h) · (y(T) − y(T−h)) &nbsp;&nbsp;&nbsp; repo cost = repo · h · 365/360
+            </Formula>
+            <p>
+              D(T−h) is the modified duration of a par bond of the shorter maturity. Dividing the net return by it gives the <strong>breakeven rise</strong>: how far that yield can climb
+              before the return is gone. Maturities too short to be held for the whole period are left out.
+            </p>
+            <p>Repo rates aren’t in the Treasury feed, so the page starts from the shortest Treasury bill yield and lets you enter your own.</p>
+          </Section>
 
-      <Section id="relative" title="Today vs history" tool="/signal">
-        <p>
-          For each spread, today&apos;s value is scored against every trading day in the chosen window
-          (5Y, 10Y or since 1990):
-        </p>
-        <Formula>
-          z = (x<sub>today</sub> − mean) / σ &nbsp;&nbsp;·&nbsp;&nbsp; percentile = share of days with x ≤ x<sub>today</sub>
-        </Formula>
-        <p>
-          σ is the population standard deviation. Beyond ±1σ the page calls the curve steeper or
-          flatter than usual. Daily observations are heavily autocorrelated, so treat this as a
-          description of where today sits, not a significance test.
-        </p>
-      </Section>
+          <Section id="signal" title="Recession signal" tool={{ href: "/signal", label: "Open the recession signal" }}>
+            <p>
+              The curve counts as <strong>inverted</strong> when the 10-year yield is at or below the 3-month. Around zero the spread flips back and forth from day to day, so stretches less
+              than six months apart are treated as one period; otherwise five inversions since 1990 would look like dozens.
+            </p>
+            <p>
+              A recession <strong>follows</strong> a period if it starts after the first inverted day and no later than 24 months after the last. A period still inside those 24 months is
+              reported as too early to tell, not as a miss.
+            </p>
+            <p>
+              <strong>Today against history</strong> compares the latest spread with every trading day in the chosen period: the share of days it was higher than, and its distance from the
+              average in standard deviations. Neighboring days are very alike, so read it as a description, not a statistical test.
+            </p>
+          </Section>
 
-      <Section id="pca" title="Yield-curve PCA" tool="/pca">
-        <p>
-          Daily yields for every tenor with complete data in the window are standardized (z-scores
-          with population standard deviation), so the covariance matrix is the correlation matrix. A
-          Jacobi eigensolver, written from scratch with no linear-algebra dependency, returns the
-          eigenvalues and eigenvectors in descending order. Each vector is sign-normalized so its
-          largest component is positive, which keeps the charts stable between runs.
-        </p>
-        <Formula>
-          explained<sub>k</sub> = λ<sub>k</sub> / Σ λ &nbsp;&nbsp;·&nbsp;&nbsp; score<sub>k</sub>(t) = z(t) · v<sub>k</sub>
-        </Formula>
-        <p>
-          On Treasury data the first three components almost always read as the curve&apos;s
-          <strong> level</strong>, <strong>slope</strong> and <strong>curvature</strong>, and together
-          they explain nearly all daily variation.
-        </p>
-      </Section>
+          <Section id="pca" title="Curve factors" tool={{ href: "/pca", label: "Open curve factors" }}>
+            <p>
+              Principal component analysis looks for the few patterns that best explain how a dozen yields move together. By default it runs on <strong>daily changes</strong> in basis
+              points, the usual choice in risk work. Each factor is drawn as the move on a day when that factor changes by one standard deviation, and its history as a running total.
+            </p>
+            <Formula>
+              share<sub>k</sub> = λ<sub>k</sub> / Σ λ &nbsp;&nbsp;&nbsp; score<sub>k</sub>(day) = (Δy(day) − average) · v<sub>k</sub>
+            </Formula>
+            <p>
+              λ<sub>k</sub> and v<sub>k</sub> are the eigenvalues and eigenvectors of the covariance matrix, found with a Jacobi solver written for this site. You can also run it on yield{" "}
+              <strong>levels</strong>, but levels trend, so the result depends heavily on the period you pick.
+            </p>
+          </Section>
 
-      <Section id="portfolio" title="Portfolio" tool="/portfolio">
-        <p>
-          Each holding is priced with the single-bond functions above. Portfolio duration, convexity,
-          yield and maturity are <strong>market-value-weighted</strong> averages, and DV01 is summed
-          because it is already in dollars. The stress test moves every holding&apos;s yield by the
-          same shift and reprices the whole book exactly, alongside the duration-convexity estimate.
-        </p>
-      </Section>
+          <Section id="stocks" title="Stock comparison" tool={{ href: "/stocks", label: "Open stock comparison" }}>
+            <p>
+              Every line starts at 100, so it reads as the return since the first day. <strong>Volatility</strong> is the standard deviation of daily log returns scaled to a 252-day year.{" "}
+              <strong>Worst fall</strong> is the largest drop from an earlier high in the period. Dividends aren’t included.
+            </p>
+          </Section>
 
-      <Section id="command" title="Command panel" tool="/command-panel">
-        <p>
-          Ask for a chart in plain English and a language model (via GitHub Models) proposes a widget
-          for it. The model can&apos;t fetch anything on its own: widgets can only read from a fixed
-          registry of five server-side metrics (par curve, curve KPIs, zero curve, carry and spread
-          history), which call the same tested functions as the rest of the app. Pinned widgets are
-          saved in your browser. Because the model runs on one shared quota, the endpoint is
-          rate-limited per visitor and caps the conversation length.
-        </p>
-      </Section>
+          <Section id="assistant" title="Chart assistant" tool={{ href: "/command-panel", label: "Open the chart assistant" }}>
+            <p>
+              A language model writes a small chart for your request. It can’t look anything up: charts can only read five data sources that run the same functions as the other pages, so
+              the numbers come from the Treasury data and not from the model. Requests are limited per visitor, because everyone shares one quota.
+            </p>
+          </Section>
 
-      <Section id="sharing" title="Shareable links">
-        <p>
-          Every configurable view keeps its inputs in the URL: a bond on the pricing page, a whole
-          portfolio, a curve shock, a lookback window. Only values that differ from the defaults are
-          written, and a missing or invalid value falls back to its default, so a link can be shared,
-          bookmarked or hand-edited. Press <kbd className="tabnum">⌘K</kbd> /{" "}
-          <kbd className="tabnum">Ctrl-K</kbd> anywhere to jump between tools.
-        </p>
-      </Section>
+          <Section id="limits" title="What’s left out">
+            <ul className="list-disc space-y-2 pl-5 marker:text-faint">
+              <li>Bonds are priced on a coupon date: no accrued interest, day counts or settlement lag, so clean and dirty price are the same.</li>
+              <li>Each bond is discounted at one yield, not payment by payment off the zero curve.</li>
+              <li>The Treasury’s par curve is fitted to market prices. It isn’t the yield of one particular bond, and it doesn’t show bid and ask or on-the-run premiums.</li>
+              <li>Carry uses one repo rate for every maturity, with no haircut and no specials.</li>
+              <li>The recession signal describes what has happened before. Five inversions are too few to forecast from.</li>
+            </ul>
+          </Section>
 
-      <Section id="engineering" title="How it's built">
-        <p>
-          <strong>Next.js (App Router) · React · TypeScript (strict) · Tailwind CSS.</strong> All the
-          math lives in pure, unit-tested modules, and every one has a Vitest suite. External I/O is
-          isolated in server routes that fail soft. Charts are hand-rolled: D3 computes scales and
-          paths, and React renders the SVG. There&apos;s no charting library, and colors come from
-          design tokens shared with the{" "}
-          <Link href="/styleguide" className="text-[var(--accent)] underline decoration-[var(--accent-ring)] underline-offset-4 hover:decoration-current">
-            styleguide
-          </Link>
-          .
-        </p>
-        <p>
-          The TypeScript library is a port of an earlier Python/Streamlit version, whose pricing core
-          also has an optional pybind11 C++ extension. The Python tests were carried over with the
-          port, and the Python code stays in the repository as the numerical reference.
-        </p>
-      </Section>
-
-      <Section id="limits" title="Simplifications">
-        <ul className="list-disc space-y-1.5 pl-5">
-          <li>A single flat yield per bond: pricing does not discount each cashflow off the zero curve.</li>
-          <li>Carry and roll-down assume the curve doesn&apos;t move over the horizon.</li>
-          <li>Holding-period returns hold coupons as cash rather than reinvesting them.</li>
-          <li>The bootstrap interpolates par yields between tenors rather than fitting a Nelson–Siegel or smoothing-spline model, so it reproduces every quote exactly, noise included.</li>
-          <li>No day-count conventions, settlement lags or accrued interest; times are in exact years.</li>
-          <li>The inversion signal is descriptive history, not a forecast.</li>
-          <li>Curve shocks are stylized shapes, not estimated from historical moves.</li>
-          <li>Key-rate durations bump a flat yield with tent weights rather than a fitted zero curve.</li>
-        </ul>
-      </Section>
+          <Section id="engineering" title="How it’s built">
+            <p>
+              The site is a <strong>Next.js</strong> app in <strong>TypeScript</strong>, hosted on Vercel. All the math sits in pure functions with their own unit tests, separate from the
+              pages. Outside data is fetched only on the server, and each page has its own loading and error states.
+            </p>
+            <p>
+              Charts are drawn by React as SVG, with D3 working out scales and line paths; there’s no charting library. The colors were checked for contrast and for color-blind readers in
+              both light and dark. Every push runs the unit tests, a build, and browser tests with an accessibility scan.
+            </p>
+            <p>
+              It began as a Python and Streamlit app, which is still in the repository as the numerical reference. The parts are documented on the{" "}
+              <Link href="/styleguide" className="link">
+                design system
+              </Link>{" "}
+              page.
+            </p>
+            <p>
+              Built by <a href={AUTHOR.url} className="link">{AUTHOR.name}</a>. Corrections are welcome as an <Out href={`${SOURCE_URL}/issues`}>issue on GitHub</Out>.
+            </p>
+          </Section>
+        </div>
+      </div>
     </div>
   );
 }

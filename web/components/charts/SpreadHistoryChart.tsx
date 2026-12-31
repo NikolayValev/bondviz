@@ -1,5 +1,5 @@
 "use client";
-import { useId, useMemo } from "react";
+import { memo, useId, useMemo, type ReactNode } from "react";
 import { scaleUtc, scaleLinear } from "d3-scale";
 import { line, area } from "d3-shape";
 import { extent, min, max } from "d3-array";
@@ -9,7 +9,8 @@ import { useCrosshair } from "@/components/charts/useCrosshair";
 import { ChartReadout } from "@/components/charts/ChartReadout";
 import { nearestIndex } from "@/lib/crosshair";
 import { dayLabel } from "@/lib/dates";
-import { SERIES } from "@/lib/chartColors";
+import { CHANGED, PRIMARY } from "@/lib/chartColors";
+import { ChartFoot, ChartLegend, XAxis, YAxis, YTitle, type LegendEntry } from "@/components/charts/parts";
 import type { SpreadPoint, NberRecession } from "@/lib/signal";
 
 export interface SpreadHistoryChartProps {
@@ -20,9 +21,17 @@ export interface SpreadHistoryChartProps {
   height?: number;
   /** Shows CSV / PNG download buttons; the title heads the image and names the files. */
   exportTitle?: string;
+  source?: ReactNode;
 }
 
-const M = { top: 14, right: 18, bottom: 30, left: 50 };
+const M = { top: 28, right: 16, bottom: 28, left: 48 };
+
+const LEGEND: LegendEntry[] = [
+  { label: "3m10y", color: PRIMARY },
+  { label: "2s10s", color: CHANGED },
+  { label: "3m10y below zero (inverted)", color: "var(--neg)", mark: "box", opacity: 0.35 },
+  { label: "Recession (NBER)", color: "var(--muted)", mark: "box", opacity: 0.3 },
+];
 
 const bps = (v: number | null) => (v === null ? null : v * 100);
 const fmtBps = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(0)} bps`);
@@ -46,10 +55,10 @@ export function withZeroCrossings(points: XY[]): XY[] {
   return out;
 }
 
-export function SpreadHistoryChart(props: SpreadHistoryChartProps) {
+export const SpreadHistoryChart = memo(function SpreadHistoryChart(props: SpreadHistoryChartProps) {
   const { ref, width: measured } = useResizeObserver<HTMLDivElement>();
   const width = props.width ?? measured;
-  const height = props.height ?? 320;
+  const height = props.height ?? 380;
   const hintId = useId();
 
   const c = useMemo(() => {
@@ -71,7 +80,7 @@ export function SpreadHistoryChart(props: SpreadHistoryChartProps) {
 
     const lineGen = line<XY>().x((p) => x(p.t)).y((p) => y(p.v));
 
-    // Inversion fill: area between the 10y3m line and zero, clipped to negatives (drawn over
+    // Inversion fill: area between the 3m10y line and zero, clipped to negatives (drawn over
     // withZeroCrossings(s10) so the clip lands on the exact crossing).
     const zeroY = y(0);
     const invArea = area<XY>()
@@ -94,7 +103,7 @@ export function SpreadHistoryChart(props: SpreadHistoryChartProps) {
       invPath: invArea(withZeroCrossings(s10)) ?? "",
       s2Path: lineGen(s2) ?? "",
       s10Path: lineGen(s10) ?? "",
-      xTicks: x.ticks(8), yTicks: y.ticks(5), ts: allT,
+      xTicks: x.ticks(Math.max(3, Math.min(8, Math.floor(iw / 64)))).map(Number), yTicks: y.ticks(6), fmtY: y.tickFormat(6), ts: allT,
     };
   }, [props.points, props.recessions, width, height]);
 
@@ -111,15 +120,16 @@ export function SpreadHistoryChart(props: SpreadHistoryChartProps) {
       s10,
       s2,
       inRecession,
-      text: `${dayLabel(p.date)}: 10y–3m ${fmtBps(s10)}, 2s10s ${fmtBps(s2)}${inRecession ? ", NBER recession" : ""}`,
+      text: `${dayLabel(p.date)}: 3m10y ${fmtBps(s10)}, 2s10s ${fmtBps(s2)}${inRecession ? ", NBER recession" : ""}`,
     };
   }, [c, cross.index, props.points, props.recessions]);
 
   return (
     <div className="w-full">
+      <ChartLegend items={LEGEND} />
       {/* The plot box reserves its height before the width is measured, so the legend below
           doesn't jump down when the SVG appears (layout shift). */}
-      <div ref={ref} className="relative" style={{ minHeight: height }}>
+      <div ref={ref} className="chart-plot" style={{ minHeight: height }}>
         {c && (
           <svg
             width={width}
@@ -127,45 +137,32 @@ export function SpreadHistoryChart(props: SpreadHistoryChartProps) {
             role="img"
             aria-label={props.ariaLabel}
             aria-describedby={hintId}
-            className="overflow-visible touch-pan-y"
+            className="touch-pan-y overflow-visible"
             {...cross.svgProps(M.left, (px) => nearestIndex(c.ts, c.x.invert(px).getTime()))}
           >
             <g transform={`translate(${M.left},${M.top})`}>
               {/* recession bands (behind everything) */}
               {c.recBands.map((b) => (
-                <rect key={b.key} className="recession" x={b.x} y={0} width={b.w} height={c.ih} fill="var(--muted)" opacity={0.12} />
+                <rect key={b.key} className="recession" x={b.x} y={0} width={b.w} height={c.ih} fill="var(--muted)" opacity={0.16} />
               ))}
-              {/* y grid + labels */}
-              {c.yTicks.map((t) => (
-                <g key={`y${t}`} transform={`translate(0,${c.y(t)})`}>
-                  <line x1={0} x2={c.iw} stroke="var(--grid)" />
-                  <text x={-8} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--muted)" className="tabnum">{t}</text>
-                </g>
-              ))}
-              {/* x ticks */}
-              {c.xTicks.map((t) => (
-                <g key={`x${+t}`} transform={`translate(${c.x(t)},${c.ih})`}>
-                  <line y1={0} y2={6} stroke="var(--faint)" />
-                  <text y={20} textAnchor="middle" fontSize={11} fill="var(--muted)" className="tabnum">
-                    {new Date(+t).getUTCFullYear()}
-                  </text>
-                </g>
-              ))}
+              <YTitle left={M.left}>Basis points</YTitle>
+              <YAxis ticks={c.yTicks} y={c.y} width={c.iw} format={c.fmtY} />
+              <XAxis ticks={c.xTicks} x={c.x} top={c.ih} format={(t) => String(new Date(t).getUTCFullYear())} />
               {/* inversion fill (red, below zero) */}
-              <path className="inversion-fill" d={c.invPath} fill="var(--neg)" opacity={0.18} />
+              <path className="inversion-fill" d={c.invPath} fill="var(--neg)" opacity={0.35} />
               {/* zero baseline */}
-              <line x1={0} x2={c.iw} y1={c.zeroY} y2={c.zeroY} stroke="var(--panel-border-strong)" strokeDasharray="3 3" />
+              <line x1={0} x2={c.iw} y1={c.zeroY} y2={c.zeroY} stroke="var(--line-strong)" />
               {/* series */}
-              <path className="series-2s10s" d={c.s2Path} fill="none" stroke={SERIES[1]} strokeWidth={1.5} opacity={0.85} />
-              <path className="series-10y3m" d={c.s10Path} fill="none" stroke="var(--accent)" strokeWidth={2} />
+              <path className="series-2s10s" d={c.s2Path} fill="none" stroke={CHANGED} strokeWidth={1.25} />
+              <path className="series-10y3m" d={c.s10Path} fill="none" stroke={PRIMARY} strokeWidth={1.75} />
               {readout && (
                 <g className="crosshair" pointerEvents="none">
-                  <line x1={c.x(readout.t)} x2={c.x(readout.t)} y1={0} y2={c.ih} stroke="var(--muted)" strokeDasharray="3 3" />
+                  <line x1={c.x(readout.t)} x2={c.x(readout.t)} y1={0} y2={c.ih} stroke="var(--line-strong)" />
                   {readout.s2 !== null && (
-                    <circle cx={c.x(readout.t)} cy={c.y(readout.s2)} r={3.5} fill={SERIES[1]} stroke="var(--panel)" strokeWidth={2} />
+                    <circle cx={c.x(readout.t)} cy={c.y(readout.s2)} r={4.5} fill={CHANGED} stroke="var(--bg)" strokeWidth={2} />
                   )}
                   {readout.s10 !== null && (
-                    <circle cx={c.x(readout.t)} cy={c.y(readout.s10)} r={4} fill="var(--accent)" stroke="var(--panel)" strokeWidth={2} />
+                    <circle cx={c.x(readout.t)} cy={c.y(readout.s10)} r={4.5} fill={PRIMARY} stroke="var(--bg)" strokeWidth={2} />
                   )}
                 </g>
               )}
@@ -183,39 +180,29 @@ export function SpreadHistoryChart(props: SpreadHistoryChartProps) {
                   flip: c.x(readout.t) > c.iw / 2,
                   title: readout.title,
                   rows: [
-                    { id: "s10", label: "10y–3m", text: fmtBps(readout.s10) },
-                    { id: "s2", label: "2s10s", text: fmtBps(readout.s2) },
+                    { id: "s10", label: "3m10y", color: PRIMARY, text: fmtBps(readout.s10) },
+                    { id: "s2", label: "2s10s", color: CHANGED, text: fmtBps(readout.s2) },
                   ],
-                  footer: readout.inRecession ? <div className="mt-1 text-[var(--muted)]">NBER recession</div> : null,
+                  footer: readout.inRecession ? <div className="mt-1 text-muted">In recession</div> : null,
                 }
               : null
           }
           announce={readout && cross.via === "key" ? readout.text : null}
         />
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--muted)]">
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 rounded bg-[var(--accent)]" /> 10y–3m</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 rounded" style={{ background: SERIES[1] }} /> 2s10s</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-3 rounded-sm bg-[var(--neg)] opacity-30" /> inverted</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-3 rounded-sm bg-[var(--muted)] opacity-30" /> NBER recession</span>
+      <ChartFoot source={props.source}>
         {props.exportTitle && (
           <ExportButtons
-            className="ml-auto"
             title={props.exportTitle}
             csv={() => ({
-              columns: ["Date", "10y–3m (bps)", "2s10s (bps)"],
+              columns: ["Date", "3m10y (bps)", "2s10s (bps)"],
               rows: props.points.map((p) => [p.date, bps(p.s10y3m), bps(p.s2s10s)]),
             })}
             svg={() => ref.current?.querySelector("svg")}
-            legend={[
-              { label: "10y–3m", color: "var(--accent)" },
-              { label: "2s10s", color: SERIES[1] },
-              { label: "inverted", color: "var(--neg)", opacity: 0.3 },
-              { label: "NBER recession", color: "var(--muted)", opacity: 0.3 },
-            ]}
+            legend={LEGEND}
           />
         )}
-      </div>
+      </ChartFoot>
     </div>
   );
-}
+});

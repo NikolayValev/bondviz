@@ -1,264 +1,168 @@
 "use client";
-// Design-system catalog: every token, UI primitive, and chart in one place.
-// Purely presentational and driven entirely by the CSS-var tokens + chartColors
-// palette, so editing app/globals.css restyles this page live — the surface for
-// iterating a new design system. Unlinked from the product nav; visit /styleguide.
+// Every token, primitive and chart in one place, drawn by the live components, so an edit to
+// app/globals.css or components/ shows up here at once. Sample data only.
 import { useState } from "react";
-import { Card } from "@/components/ui/Card";
-import { Metric } from "@/components/ui/Metric";
-import { Segmented } from "@/components/ui/Segmented";
-import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
-import { LineChart, Series } from "@/components/charts/LineChart";
+import { Figure } from "@/components/ui/Figure";
+import { LoadError } from "@/components/ui/LoadError";
+import { MultiSelect, Segmented } from "@/components/ui/Segmented";
+import { COUPONS_A_YEAR, NumberField, RangeField, SelectField } from "@/components/ui/fields";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Stat, Stats } from "@/components/ui/Stat";
+import { button } from "@/components/ui/button";
 import { CategoryBarChart } from "@/components/charts/CategoryBarChart";
 import { Heatmap } from "@/components/charts/Heatmap";
-import { ScenarioChart } from "@/components/charts/ScenarioChart";
-import { PriceYieldChart } from "@/components/charts/PriceYieldChart";
-import { CashflowChart } from "@/components/charts/CashflowChart";
+import { LineChart, type Series } from "@/components/charts/LineChart";
 import { SpreadHistoryChart } from "@/components/charts/SpreadHistoryChart";
-import { SERIES } from "@/lib/chartColors";
-import {
-  bondCashflows,
-  discountedCashflows,
-  dv01,
-  modifiedDuration,
-  priceFromCashflows,
-  priceYieldCurve,
-  scenarioShift,
-  symmetricShifts,
-} from "@/lib/finance";
+import { CHANGED, PRIMARY, REFERENCE, SERIES } from "@/lib/chartColors";
 import { NBER_RECESSIONS, type SpreadPoint } from "@/lib/signal";
 
-const SURFACE_TOKENS: [string, string][] = [
-  ["bg", "--bg"], ["bg-2", "--bg-2"], ["panel", "--panel"], ["panel-2", "--panel-2"],
-];
-const TEXT_TOKENS: [string, string][] = [
-  ["text", "--text"], ["muted", "--muted"], ["faint", "--faint"],
-];
-const SEMANTIC_TOKENS: [string, string][] = [
-  ["accent", "--accent"], ["pos", "--pos"], ["neg", "--neg"], ["warn", "--warn"],
-];
-const SERIES_TOKENS: [string, string][] = [
-  ["series-1", "--series-1"], ["series-2", "--series-2"], ["series-3", "--series-3"],
-  ["series-4", "--series-4"], ["series-5", "--series-5"], ["series-6", "--series-6"],
+const TOKENS: { title: string; note: string; tokens: [string, string][] }[] = [
+  { title: "Surfaces", note: "Three steps, all leaning toward the same blue-gray.", tokens: [["Page", "--bg"], ["Panel", "--panel"], ["Raised", "--raised"], ["Accent tint", "--accent-tint"]] },
+  { title: "Lines and text", note: "Text is at least 4.5:1 on every surface; control edges at least 3:1.", tokens: [["Line", "--line"], ["Strong line", "--line-strong"], ["Control edge", "--control"], ["Text", "--text"], ["Muted", "--muted"], ["Faint", "--faint"]] },
+  { title: "Meaning", note: "Blue is for links and controls. Green and red only ever mean gain and loss.", tokens: [["Accent", "--accent"], ["Gain", "--pos"], ["Loss", "--neg"], ["Warning", "--warn"]] },
+  { title: "Chart series", note: "Used in this order, and checked for color-blind readers in both themes. Gray is the “before” line.", tokens: [["1", "--series-1"], ["2", "--series-2"], ["3", "--series-3"], ["4", "--series-4"], ["5", "--series-5"], ["6", "--series-6"], ["Before", "--series-ref"]] },
 ];
 
-function Swatch({ name, varName }: { name: string; varName: string }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <span
-        className="h-9 w-9 shrink-0 rounded-md border border-[var(--panel-border)]"
-        style={{ background: `var(${varName})` }}
-      />
-      <div className="leading-tight">
-        <div className="text-sm text-[var(--text)]">{name}</div>
-        <div className="tabnum text-xs text-[var(--faint)]">{varName}</div>
-      </div>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-4">
-      <h2 className="border-b border-[var(--panel-border)] pb-2 text-lg">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-// --- Sample data (static; exercises each chart with realistic props) ---------
-const FACE = 1000;
-const COUPON = 0.05;
-const YLD = 0.04;
-const YEARS = 10;
-const FREQ = 2;
-const { cashflows, times } = bondCashflows(FACE, COUPON, YEARS, FREQ);
-const SAMPLE_PV = priceFromCashflows(cashflows, times, YLD);
-const SAMPLE_DUR = modifiedDuration(cashflows, times, YLD);
-const SAMPLE_DV01 = dv01(cashflows, times, YLD);
-const SAMPLE_DCF = discountedCashflows(cashflows, times, YLD);
-const SAMPLE_PY = priceYieldCurve(FACE, COUPON, YEARS, FREQ, Array.from({ length: 41 }, (_, i) => 0.005 + (0.09 * i) / 40));
-const SAMPLE_SCENARIO = scenarioShift({ face: FACE, coupon: COUPON, yield_: YLD, years: YEARS, freq: FREQ }, symmetricShifts([25, 50, 100]));
-
-const LINE_SERIES: Series[] = [
-  { id: "a", label: "Series A", color: SERIES[0], points: [[0, 4.1], [2, 4.3], [5, 4.0], [10, 4.4], [30, 4.6]] },
-  { id: "b", label: "Series B", color: SERIES[1], points: [[0, 3.8], [2, 3.9], [5, 4.1], [10, 4.2], [30, 4.3]] },
+const T = [0.25, 0.5, 1, 2, 3, 5, 7, 10, 20, 30];
+const line = (ys: number[]) => T.map((t, i) => [t, ys[i]] as [number, number]);
+const CURVES: Series[] = [
+  { id: "a", label: "Now", color: PRIMARY, points: line([4.4, 4.4, 4.5, 4.6, 4.6, 4.7, 4.8, 5.0, 5.4, 5.4]), dots: true },
+  { id: "b", label: "After a shock", color: CHANGED, dash: true, points: line([4.5, 4.5, 4.6, 4.8, 4.9, 5.0, 5.2, 5.4, 5.8, 5.9]) },
+  { id: "c", label: "Before", color: REFERENCE, points: line([3.7, 3.6, 3.6, 3.5, 3.6, 3.7, 3.9, 4.1, 4.8, 4.8]) },
 ];
-const BAR_CATEGORIES = ["2Y", "5Y", "10Y", "30Y"];
-const HEATMAP = {
-  dates: ["2024-01", "2024-02", "2024-03", "2024-04"],
-  tenors: ["1Y", "2Y", "5Y", "10Y"],
-  values: [
-    [4.9, 4.6, 4.2, 4.1],
-    [4.8, 4.5, 4.1, 4.0],
-    [4.7, 4.5, 4.3, 4.2],
-    [4.6, 4.4, 4.4, 4.5],
-  ],
-};
-const SPREAD_POINTS: SpreadPoint[] = [
-  { date: "2005-01-01", s10y3m: 1.2, s2s10s: 0.5 },
-  { date: "2006-06-01", s10y3m: 0.1, s2s10s: 0.0 },
-  { date: "2007-06-01", s10y3m: -0.4, s2s10s: -0.2 },
-  { date: "2008-09-01", s10y3m: 1.5, s2s10s: 1.0 },
-  { date: "2012-01-01", s10y3m: 2.8, s2s10s: 1.6 },
-  { date: "2019-08-01", s10y3m: -0.2, s2s10s: 0.1 },
-  { date: "2020-03-01", s10y3m: 0.6, s2s10s: 0.4 },
-  { date: "2023-01-01", s10y3m: -1.2, s2s10s: -0.7 },
-  { date: "2024-06-01", s10y3m: -0.9, s2s10s: -0.4 },
-];
+const HEAT = Array.from({ length: 40 }, (_, i) => T.map((_, j) => 3.4 + j * 0.12 + Math.sin(i / 8) * 0.5 + i * 0.012));
+const HEAT_DATES = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 0, 2 + i * 7)).toISOString().slice(0, 10));
+const SPREADS: SpreadPoint[] = Array.from({ length: 240 }, (_, i) => ({
+  date: new Date(Date.UTC(2000, i, 1)).toISOString().slice(0, 10),
+  s10y3m: 1.4 + 1.7 * Math.sin(i / 14),
+  s2s10s: 1 + 1.1 * Math.sin(i / 14 + 0.3),
+}));
 
 export function StyleguideClient() {
-  const [seg, setSeg] = useState<string>("semi");
-  const [multi, setMulti] = useState<number[]>([25, 50]);
-  const [chip, setChip] = useState<string>("Twist");
+  const [period, setPeriod] = useState("1Y");
+  const [shifts, setShifts] = useState([25, 100]);
+  const [rate, setRate] = useState(4.5);
+  const [move, setMove] = useState(50);
+  const [freq, setFreq] = useState<1 | 2 | 4>(2);
 
   return (
-    <div className="space-y-10">
-      <header className="rise">
-        <div className="eyebrow">Design system</div>
-        <h1 className="mt-1.5 text-3xl sm:text-4xl">Styleguide</h1>
-        <p className="mt-2 max-w-2xl text-[var(--muted)]">
-          Every design token, UI primitive, and chart in one place. Everything is driven by the CSS
-          variables in <code className="tabnum">app/globals.css</code> and the{" "}
-          <code className="tabnum">lib/chartColors.ts</code> palette — edit a token and this page
-          restyles live.
+    <div className="space-y-14">
+      <header className="max-w-[44rem]">
+        <h1 className="text-3xl sm:text-4xl">Design system</h1>
+        <p className="mt-3 text-base text-muted sm:text-lg">
+          The colors, controls and charts the site is made of, drawn by the same components the pages use. The numbers here are samples. Use the button at the top right to switch between
+          light and dark.
         </p>
       </header>
 
-      <Section title="Color tokens">
-        <Card>
-          <div className="space-y-5">
-            <div>
-              <div className="eyebrow mb-3">Surfaces</div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {SURFACE_TOKENS.map(([n, v]) => <Swatch key={v} name={n} varName={v} />)}
-              </div>
+      <Figure title="Color">
+        <div className="grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-2">
+          {TOKENS.map((g) => (
+            <div key={g.title}>
+              <h3 className="text-lg">{g.title}</h3>
+              <p className="mt-1 text-sm text-muted">{g.note}</p>
+              <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3">
+                {g.tokens.map(([name, token]) => (
+                  <li key={token} className="text-sm">
+                    <div className="h-12 rounded-md border border-line" style={{ background: `var(${token})` }} />
+                    <div className="mt-1.5">{name}</div>
+                    <code className="text-faint">{token}</code>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div>
-              <div className="eyebrow mb-3">Text</div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {TEXT_TOKENS.map(([n, v]) => <Swatch key={v} name={n} varName={v} />)}
-              </div>
-            </div>
-            <div>
-              <div className="eyebrow mb-3">Semantic</div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {SEMANTIC_TOKENS.map(([n, v]) => <Swatch key={v} name={n} varName={v} />)}
-              </div>
-            </div>
-            <div>
-              <div className="eyebrow mb-3">Chart series</div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-                {SERIES_TOKENS.map(([n, v]) => <Swatch key={v} name={n} varName={v} />)}
-              </div>
-            </div>
+          ))}
+        </div>
+      </Figure>
+
+      <Figure title="Type" subtitle="One family, Public Sans, for everything. Tables use its tabular figures so digits line up.">
+        <div className="space-y-4">
+          <p className="text-4xl font-[650] tracking-tight">Page title</p>
+          <p className="text-2xl font-[650] tracking-tight">Figure title: it says what the data shows</p>
+          <p className="max-w-[68ch]">Body text is 16 pixels, with lines no longer than 68 characters.</p>
+          <p className="text-sm text-muted">Captions, labels and tables are 14 pixels.</p>
+          <p className="tabular-nums">1,234.56 / 7,890.12 / 108-05+</p>
+        </div>
+      </Figure>
+
+      <Figure title="Controls" subtitle="Native inputs underneath, so the keyboard and screen readers work as people expect.">
+        <div className="space-y-8">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={button("primary")}>
+              Primary
+            </button>
+            <button type="button" className={button("secondary")}>
+              Secondary
+            </button>
+            <button type="button" className={button("quiet")}>
+              Quiet
+            </button>
+            <button type="button" disabled className={button("secondary")}>
+              Disabled
+            </button>
           </div>
-        </Card>
-      </Section>
-
-      <Section title="Primitives">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card>
-            <div className="eyebrow mb-3">Metric · tones & sizes</div>
-            <div className="grid grid-cols-2 gap-3">
-              <Metric label="Accent" value="4.40%" tone="accent" />
-              <Metric label="Positive" value="+18 bps" tone="pos" />
-              <Metric label="Negative" value="−42 bps" tone="neg" />
-              <Metric label="Neutral" value="100.00" tone="neutral" />
-              <Metric label="Large" value="$1,012.50" tone="accent" size="lg" sub="with sub-label" />
-            </div>
-          </Card>
-          <Card>
-            <div className="eyebrow mb-3">Segmented · single, multi & chips · CopyLinkButton</div>
-            <div className="space-y-4">
-              <Segmented
-                ariaLabel="Single select demo"
-                options={[{ label: "Annual", value: "annual" }, { label: "Semi", value: "semi" }, { label: "Quarterly", value: "quarterly" }]}
-                value={seg}
-                onChange={(v) => setSeg(v as string)}
-              />
-              <Segmented
-                ariaLabel="Multi select demo"
-                multi
-                options={[25, 50, 100, 200].map((m) => ({ label: `±${m}`, value: m }))}
-                value={multi}
-                onChange={(v) => setMulti(v as number[])}
-              />
-              <Segmented
-                ariaLabel="Chips variant demo"
-                variant="chips"
-                options={["Parallel +", "Bull steepener", "Bear flattener", "Twist", "Butterfly"].map((l) => ({ label: l, value: l }))}
-                value={chip}
-                onChange={(v) => setChip(v as string)}
-              />
-              <p className="text-sm text-[var(--muted)]">
-                Selected: <span className="tabnum text-[var(--text)]">{seg}</span> ·{" "}
-                <span className="tabnum text-[var(--text)]">[{multi.join(", ")}]</span> ·{" "}
-                <span className="tabnum text-[var(--text)]">{chip}</span>
-              </p>
-              <CopyLinkButton getUrl={() => window.location.href} />
-            </div>
-          </Card>
-          <Card className="lg:col-span-2">
-            <div className="eyebrow mb-3">Card + typography</div>
-            <h3 className="text-[var(--accent)]">Card heading</h3>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              Body copy in muted. <span className="tabnum text-[var(--text)]">1,234.56</span> renders
-              tabular. The <code>.eyebrow</code> label, <code>h1–h3</code>, and the accent link color
-              all come from tokens.
-            </p>
-          </Card>
+          <div className="flex flex-wrap items-end gap-x-8 gap-y-6">
+            <Segmented label="Pick one" options={["3M", "6M", "1Y"].map((v) => ({ label: v, value: v }))} value={period} onChange={setPeriod} />
+            <MultiSelect label="Pick any" options={[25, 50, 100].map((v) => ({ label: `±${v} bps`, value: v }))} value={shifts} onChange={setShifts} />
+          </div>
+          <div className="grid grid-cols-1 max-w-3xl gap-6 sm:grid-cols-3">
+            <NumberField label="Number" unit="%" min={0} max={20} step={0.25} value={rate} onChange={setRate} hint="Try 50 to see the error." />
+            <SelectField label="Coupons a year" options={COUPONS_A_YEAR} value={freq} onChange={setFreq} />
+            <RangeField label="Slider" min={-100} max={100} step={5} value={move} format={(v) => `${v} bps`} onChange={setMove} />
+          </div>
         </div>
-      </Section>
+      </Figure>
 
-      <Section title="Charts">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card>
-            <h3 className="mb-2 text-base">LineChart · with exportTitle (CSV / PNG)</h3>
-            <LineChart
-              ariaLabel="Sample line chart"
-              series={LINE_SERIES}
-              xLabel="Maturity (years)"
-              xScale="sqrt"
-              yLabel="Yield (%)"
-              yUnit="%"
-              exportTitle="Sample line chart"
-            />
-          </Card>
-          <Card>
-            <h3 className="mb-2 text-base">CategoryBarChart (diverging stack)</h3>
-            <CategoryBarChart
-              ariaLabel="Sample bar chart"
-              yUnit=" bps"
-              categories={BAR_CATEGORIES}
-              series={[
-                { id: "carry", label: "Carry", color: SERIES[0], values: [12, 28, 41, 55] },
-                { id: "roll", label: "Roll-down", color: SERIES[1], values: [8, 14, -6, -18] },
-              ]}
-            />
-          </Card>
-          <Card>
-            <h3 className="mb-2 text-base">Heatmap</h3>
-            <Heatmap ariaLabel="Sample heatmap" dates={HEATMAP.dates} tenors={HEATMAP.tenors} values={HEATMAP.values} />
-          </Card>
-          <Card>
-            <h3 className="mb-2 text-base">ScenarioChart</h3>
-            <ScenarioChart rows={SAMPLE_SCENARIO} basePrice={SAMPLE_PV} />
-          </Card>
-          <Card>
-            <h3 className="mb-2 text-base">PriceYieldChart</h3>
-            <PriceYieldChart curve={SAMPLE_PY} currentYield={YLD} currentPrice={SAMPLE_PV} dv01={SAMPLE_DV01} />
-          </Card>
-          <Card>
-            <h3 className="mb-2 text-base">CashflowChart</h3>
-            <CashflowChart data={SAMPLE_DCF} duration={SAMPLE_DUR} />
-          </Card>
-          <Card className="lg:col-span-2">
-            <h3 className="mb-2 text-base">SpreadHistoryChart</h3>
-            <SpreadHistoryChart ariaLabel="Sample spread history" points={SPREAD_POINTS} recessions={NBER_RECESSIONS} />
-          </Card>
+      <Figure title="Numbers and states">
+        <div className="space-y-8">
+          <Stats>
+            <Stat label="Price" value="108.18" sub="108-05+ in 32nds" />
+            <Stat label="Gain" value="+1.25%" tone="pos" />
+            <Stat label="Loss" value="−0.80%" tone="neg" />
+          </Stats>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <Skeleton className="h-24" />
+            <LoadError what="the sample" onRetry={() => {}} />
+          </div>
         </div>
-      </Section>
+      </Figure>
+
+      <Figure title="Line chart" subtitle="Maturities are spaced by square root, so the short end isn’t crushed. Dashes mark estimates; gray marks “before”.">
+        <LineChart ariaLabel="Sample yield curves" series={CURVES} xType="tenor" yLabel="Yield (%)" yUnit="%" exportTitle="Sample curves" source="Sample data" />
+      </Figure>
+
+      <div className="grid grid-cols-1 gap-x-12 gap-y-14 lg:grid-cols-2">
+        <Figure title="Stacked bars" subtitle="With a dot for the net.">
+          <CategoryBarChart
+            ariaLabel="Sample stacked bars with a net"
+            categories={["2Y", "5Y", "10Y", "30Y"]}
+            series={[
+              { id: "a", label: "Income", color: SERIES[0], values: [118, 119, 125, 136] },
+              { id: "b", label: "Roll-down", color: SERIES[1], values: [6, 4, 20, -10] },
+              { id: "c", label: "Cost", color: REFERENCE, values: [-104, -104, -104, -104] },
+            ]}
+            net="Net"
+            yLabel="Basis points"
+          />
+        </Figure>
+        <Figure title="Single bars" subtitle="Values are written on the bars when there’s room.">
+          <CategoryBarChart
+            ariaLabel="Sample bars with values"
+            categories={["2Y", "5Y", "7Y", "10Y", "20Y"]}
+            series={[{ id: "a", label: "Years", color: PRIMARY, values: [0.3, 1.1, 1.9, 3.2, 0.8] }]}
+            valueLabels={(v) => v.toFixed(1)}
+            yLabel="Years"
+          />
+        </Figure>
+      </div>
+
+      <Figure title="Heatmap" subtitle="One hue from low to high.">
+        <Heatmap ariaLabel="Sample heatmap" dates={HEAT_DATES} tenors={["3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y"]} values={HEAT} unit="%" />
+      </Figure>
+
+      <Figure title="Spread history" subtitle="Shading marks the days below zero and NBER recessions.">
+        <SpreadHistoryChart ariaLabel="Sample spread history" points={SPREADS} recessions={NBER_RECESSIONS} />
+      </Figure>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { interp } from "@/lib/interp";
 import { CurvePoint, Kpis, TenorLabel, YieldRow } from "@/lib/types";
 
 export const TENOR_YEARS: Record<TenorLabel, number> = {
@@ -412,6 +413,11 @@ export function rowToCurve(row: Record<string, unknown>): CurvePoint[] {
   return pts.sort((a, b) => a.years - b.years);
 }
 
+/** The curve's yield (percent) at any maturity: straight lines between quotes, flat past the ends. */
+export function curveYieldAt(curve: CurvePoint[], years: number): number {
+  return interp(years, curve.map((p) => p.years), curve.map((p) => p.yield));
+}
+
 export function spreadSeries(rows: YieldRow[]): {
   twos10s: [number, number][];
   threeM10Y: [number, number][];
@@ -427,14 +433,4 @@ export function spreadSeries(rows: YieldRow[]): {
     if (y10 !== null && y3m !== null) threeM10Y.push([t, y10 - y3m]);
   }
   return { twos10s, threeM10Y };
-}
-
-export function describeCurve(curve: CurvePoint[]): string {
-  const front = curve.find((p) => ["3M", "6M", "1Y", "2Y"].includes(p.label));
-  const long = [...curve].reverse().find((p) => ["10Y", "20Y", "30Y"].includes(p.label));
-  if (!front || !long) return "Incomplete tenor coverage in this snapshot.";
-  const slope = long.yield - front.yield;
-  if (slope < -0.1) return `Inverted: ${long.label} (${long.yield.toFixed(2)}%) below ${front.label} (${front.yield.toFixed(2)}%).`;
-  if (slope < 0.1) return `Roughly flat between ${front.label} and ${long.label}.`;
-  return `Upward sloping: ${long.label} (${long.yield.toFixed(2)}%) above ${front.label} (${front.yield.toFixed(2)}%).`;
 }

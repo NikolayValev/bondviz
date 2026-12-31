@@ -1,9 +1,9 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { resolveColor, standaloneSvg } from "@/components/charts/exportPng";
 
 afterEach(() => {
   document.body.innerHTML = "";
-  document.documentElement.style.removeProperty("--series-1");
+  vi.restoreAllMocks();
 });
 
 function chart() {
@@ -56,9 +56,18 @@ describe("standaloneSvg", () => {
 });
 
 describe("resolveColor", () => {
-  it("reads a token from :root and passes other colors through", () => {
-    document.documentElement.style.setProperty("--series-1", "#00d68f");
-    expect(resolveColor("var(--series-1)")).toBe("#00d68f");
+  it("asks an element what the token resolves to, then removes the element", () => {
+    // jsdom doesn't resolve var(), so stand in for the browser's answer.
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+      expect((el as HTMLElement).style.color).toBe("var(--series-1)");
+      return { color: "rgb(27, 95, 174)" } as CSSStyleDeclaration;
+    });
+    expect(resolveColor("var(--series-1)")).toBe("rgb(27, 95, 174)");
+    expect(spy).toHaveBeenCalledOnce();
+    expect(document.body.children).toHaveLength(0);
+  });
+
+  it("passes other colors through", () => {
     expect(resolveColor("rgb(1, 2, 3)")).toBe("rgb(1, 2, 3)");
   });
 

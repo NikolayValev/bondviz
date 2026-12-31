@@ -1,70 +1,74 @@
 "use client";
+import { useId } from "react";
 
 export interface SegmentedOption<T extends string | number> {
   label: string;
   value: T;
 }
 
-/** A compact segmented control. Single-select by default; set multi for a
- *  toggle group (used for scenario shift magnitudes). The "chips" variant drops
- *  the shared pill track so many options can wrap onto several lines cleanly. */
-export function Segmented<T extends string | number>({
-  options,
-  value,
-  onChange,
-  multi = false,
-  ariaLabel,
-  variant = "pill",
-}: {
+interface Common<T extends string | number> {
   options: SegmentedOption<T>[];
-  value: T[] | T;
-  onChange: (next: T[] | T) => void;
-  multi?: boolean;
-  ariaLabel?: string;
-  variant?: "pill" | "chips";
-}) {
-  const selected = Array.isArray(value) ? value : [value];
-  const isOn = (v: T) => selected.includes(v);
+  /** Names the group for screen readers, and shows above it unless `hideLabel`. */
+  label: string;
+  hideLabel?: boolean;
+}
 
-  const toggle = (v: T) => {
-    if (!multi) return onChange(v);
-    const set = new Set(selected);
-    if (set.has(v)) set.delete(v);
-    else set.add(v);
-    onChange([...set]);
-  };
+const OPTION =
+  "relative inline-flex h-9 pointer-coarse:h-11 cursor-pointer items-center whitespace-nowrap rounded-md px-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent";
+/** The real control, stretched over its label so clicks, focus and arrow keys are the browser's own. */
+const INPUT = "absolute inset-0 cursor-pointer appearance-none rounded-md outline-none";
 
+function Group({ label, hideLabel, id, role, children }: { label: string; hideLabel?: boolean; id: string; role: string; children: React.ReactNode }) {
   return (
-    <div
-      role={multi ? "group" : "radiogroup"}
-      aria-label={ariaLabel}
-      className={
-        variant === "chips"
-          ? "flex flex-wrap gap-1.5"
-          : "inline-flex flex-wrap gap-1 rounded-full border border-[var(--panel-border)] bg-[var(--panel-2)] p-1"
-      }
-    >
+    <div role={role} aria-labelledby={id} className="min-w-0">
+      <div id={id} className={hideLabel ? "sr-only" : "mb-1.5 text-sm text-muted"}>
+        {label}
+      </div>
+      <div className="flex flex-wrap gap-1">{children}</div>
+    </div>
+  );
+}
+
+/** Pick one option. Native radio buttons, so arrow keys move the choice. */
+export function Segmented<T extends string | number>({ options, label, hideLabel, value, onChange }: Common<T> & { value: T; onChange: (next: T) => void }) {
+  const id = useId();
+  return (
+    <Group id={id} role="radiogroup" label={label} hideLabel={hideLabel}>
       {options.map((o) => {
-        const on = isOn(o.value);
+        const on = o.value === value;
         return (
-          <button
-            key={String(o.value)}
-            type="button"
-            role={multi ? "checkbox" : "radio"}
-            aria-checked={on}
-            onClick={() => toggle(o.value)}
-            className={`tabnum rounded-full px-3 py-1.5 text-sm transition-all ${
-              variant === "chips" ? "border " : ""
-            }${
-              on
-                ? "border-transparent bg-[var(--accent)] font-semibold text-[var(--on-accent)] shadow-[0_0_0_1px_var(--accent-ring)]"
-                : "border-[var(--panel-border)] text-[var(--muted)] hover:bg-white/5 hover:text-[var(--text)]"
-            }`}
-          >
-            {o.label}
-          </button>
+          <label key={String(o.value)} className={`${OPTION} ${on ? "bg-accent font-medium text-on-accent" : "text-muted hover:bg-panel hover:text-text"}`}>
+            <input type="radio" name={id} checked={on} onChange={() => onChange(o.value)} className={INPUT} />
+            <span className="pointer-events-none">{o.label}</span>
+          </label>
         );
       })}
-    </div>
+    </Group>
+  );
+}
+
+/** Pick any number of options. */
+export function MultiSelect<T extends string | number>({ options, label, hideLabel, value, onChange }: Common<T> & { value: T[]; onChange: (next: T[]) => void }) {
+  const id = useId();
+  return (
+    <Group id={id} role="group" label={label} hideLabel={hideLabel}>
+      {options.map((o) => {
+        const on = value.includes(o.value);
+        return (
+          <label
+            key={String(o.value)}
+            className={`${OPTION} border ${on ? "border-accent bg-accent-tint font-medium text-accent" : "border-line text-muted hover:bg-panel hover:text-text"}`}
+          >
+            <input
+              type="checkbox"
+              checked={on}
+              onChange={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
+              className={INPUT}
+            />
+            <span className="pointer-events-none">{o.label}</span>
+          </label>
+        );
+      })}
+    </Group>
   );
 }

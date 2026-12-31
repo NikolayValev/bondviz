@@ -19,7 +19,7 @@ describe("/api/treasury/range", () => {
     expect(body.rows.map((r: { date: string }) => r.date)).toEqual(["2025-01-03"]);
   });
 
-  it("fetches every year of a multi-year window in parallel and skips failed years", async () => {
+  it("fetches every year of a multi-year window in parallel and reports failed years", async () => {
     let inFlight = 0;
     let peak = 0;
     const urls: string[] = [];
@@ -41,10 +41,23 @@ describe("/api/treasury/range", () => {
     expect(res.status).toBe(200);
     // The fixture holds the same two rows for every year: 3 good years x 2 rows; 2024 failed soft.
     expect(body.rows).toHaveLength(6);
+    expect(body.missingYears).toEqual([2024]);
   });
 
-  it("400s without start/end", async () => {
-    const res = await GET(new Request("http://x/api/treasury/range"));
-    expect(res.status).toBe(400);
+  it("503s when the feed is down, instead of answering with no rows", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    const res = await GET(new Request("http://x/api/treasury/range?start=2025-01-01&end=2025-12-31"));
+    expect(res.status).toBe(503);
   });
+
+  it.each(["", "?start=2025-01-03", "?start=junk&end=2025-01-03", "?start=0001-01-01&end=2025-01-03", "?start=2025-02-01&end=2025-01-01", "?start=2025-01-01&end=9999-01-01"])(
+    "400s on a missing or unusable window: %s",
+    async (query) => {
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      const res = await GET(new Request(`http://x/api/treasury/range${query}`));
+      expect(res.status).toBe(400);
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
 });

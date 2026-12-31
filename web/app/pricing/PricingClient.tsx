@@ -1,340 +1,297 @@
 "use client";
 import { useMemo } from "react";
-import { Card } from "@/components/ui/Card";
-import { Metric } from "@/components/ui/Metric";
-import { Segmented } from "@/components/ui/Segmented";
-import { ScenarioChart } from "@/components/charts/ScenarioChart";
-import { PriceYieldChart } from "@/components/charts/PriceYieldChart";
-import { CashflowChart } from "@/components/charts/CashflowChart";
+import { Figure } from "@/components/ui/Figure";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { button } from "@/components/ui/button";
+import { ExportButtons } from "@/components/ui/ExportButtons";
+import { COUPONS_A_YEAR, NumberField, RangeField, SelectField } from "@/components/ui/fields";
+import { MultiSelect, Segmented } from "@/components/ui/Segmented";
+import { Stat, Stats } from "@/components/ui/Stat";
+import { KeyRateRisk } from "@/components/KeyRateRisk";
+import { ScenarioTable } from "@/components/ScenarioTable";
+import { CategoryBarChart } from "@/components/charts/CategoryBarChart";
+import { LineChart, type Series } from "@/components/charts/LineChart";
+import { useTreasuryRows } from "@/components/useTreasuryRows";
+import { useUrlState } from "@/components/useUrlState";
+import { PRIMARY, REFERENCE, SERIES } from "@/lib/chartColors";
 import {
-  bondCashflows,
-  convexity,
-  couponIncome,
+  bondAnalytics,
+  bondKeyRates,
   currentYield,
+  curveYieldAt,
   discountedCashflows,
-  dv01,
   horizonReturn,
-  keyRateDurations,
-  modifiedDuration,
-  priceFromCashflows,
   priceYieldCurve,
+  rowToCurve,
   scenarioShift,
   solveYield,
   symmetricShifts,
+  type BondParams,
+  type DiscountedCashflow,
+  type YieldConvention,
 } from "@/lib/finance";
-import { money, money0, signedPct } from "@/lib/format";
-import { KeyRateRisk } from "@/components/KeyRateRisk";
-import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
-import { useUrlState } from "@/components/useUrlState";
+import { money, money0, signedPct, ticks32 } from "@/lib/format";
 import { num, numSet, oneOf, type Schema } from "@/lib/urlState";
-import { ExportButtons } from "@/components/ui/ExportButtons";
 
-const signedMoney = (v: number) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`;
-
-function Field({
-  label, unit, value, onChange, step, min, max, slider = false, disabled = false,
-}: {
-  label: string; unit?: string; value: number; onChange: (v: number) => void;
-  step: number; min?: number; max?: number; slider?: boolean; disabled?: boolean;
-}) {
-  return (
-    <label className={`block ${disabled ? "opacity-50" : ""}`}>
-      <span className="eyebrow">{label}</span>
-      <div className="mt-1.5 flex items-center rounded-[var(--radius)] border border-[var(--panel-border)] bg-[var(--bg)] focus-within:border-[var(--accent)]">
-        <input
-          type="number"
-          value={Number.isFinite(value) ? value : ""}
-          step={step} min={min} max={max} disabled={disabled}
-          onChange={(e) => onChange(parseFloat(e.target.value))}
-          className="tabnum w-full bg-transparent px-3 py-2.5 text-[var(--text)] outline-none disabled:cursor-not-allowed"
-        />
-        {unit && <span className="pr-3 text-sm text-[var(--faint)]">{unit}</span>}
-      </div>
-      {slider && (
-        <input
-          type="range" value={Number.isFinite(value) ? value : min ?? 0}
-          step={step} min={min} max={max} disabled={disabled}
-          onChange={(e) => onChange(parseFloat(e.target.value))}
-          className="mt-2 w-full accent-[var(--accent)]" aria-label={`${label} slider`}
-        />
-      )}
-    </label>
-  );
-}
-
-const FREQ = [
-  { label: "Annual", value: 1 },
-  { label: "Semi", value: 2 },
-  { label: "Quarterly", value: 4 },
-];
-const MAGNITUDES = [25, 50, 100, 200];
 const MODE = [
-  { label: "From yield", value: "price" },
-  { label: "From price", value: "yield" },
+  { label: "Yield", value: "price" as const },
+  { label: "Price", value: "yield" as const },
 ];
+const CONVENTIONS: { label: string; value: YieldConvention }[] = [
+  { label: "Bond-equivalent (market)", value: "street" },
+  { label: "Continuous", value: "continuous" },
+];
+const SHIFTS = [25, 50, 100, 200];
 
 // Every input lives in the URL (only values that differ from these defaults are written), so a
 // configured bond can be shared: /pricing?coupon=3&years=30&yield=4.5
 const URL_DEFAULTS = {
   face: 1000, coupon: 5, yield: 4, years: 10, freq: 2 as 1 | 2 | 4, solve: "price" as "price" | "yield",
-  price: 1000, shifts: [25, 50, 100], horizon: 3, hshift: 0,
+  px: 100, conv: "street" as YieldConvention, shifts: [25, 50, 100], horizon: 3, hshift: 0,
+};
+const LIMITS = {
+  face: { min: 1, max: 1e9 },
+  coupon: { min: 0, max: 50 },
+  yield: { min: 0, max: 50 },
+  years: { min: 0.5, max: 100 },
+  px: { min: 1, max: 1000 },
 };
 const URL_SCHEMA: Schema<typeof URL_DEFAULTS> = {
-  face: num({ min: 0, max: 1e9 }),
-  coupon: num({ min: 0, max: 50 }),
-  yield: num({ min: 0, max: 50 }),
-  years: num({ min: 0.5, max: 100 }),
+  face: num(LIMITS.face),
+  coupon: num(LIMITS.coupon),
+  yield: num(LIMITS.yield),
+  years: num(LIMITS.years),
   freq: oneOf([1, 2, 4] as const),
   solve: oneOf(["price", "yield"] as const),
-  price: num({ min: 0.01, max: 1e9 }),
-  shifts: numSet(MAGNITUDES),
-  horizon: num({ min: 0, max: 100 }),
-  hshift: num({ min: -1000, max: 1000 }),
+  px: num(LIMITS.px),
+  conv: oneOf<YieldConvention>(["street", "continuous"]),
+  shifts: numSet(SHIFTS),
+  horizon: num({ min: 0.5, max: 100 }),
+  hshift: num({ min: -300, max: 300 }),
 };
+
+const pct = (v: number, digits = 2) => `${(v * 100).toFixed(digits)}%`;
+
+/** Payments as bars: each one, or summed by year when there are too many to draw. */
+function paymentBars(flows: DiscountedCashflow[], coupon: number, freq: number) {
+  const byYear = flows.length > 40;
+  const groups = new Map<number, { coupons: number; principal: number }>();
+  flows.forEach((f, i) => {
+    const key = byYear ? Math.ceil(f.t - 1e-9) : f.t;
+    const g = groups.get(key) ?? { coupons: 0, principal: 0 };
+    const isLast = i === flows.length - 1;
+    const discount = f.cf > 0 ? f.pv / f.cf : 0;
+    g.coupons += coupon * discount;
+    if (isLast) g.principal += (f.cf - coupon) * discount;
+    groups.set(key, g);
+  });
+  return { byYear, step: byYear ? 1 : 1 / freq, first: byYear ? 1 : flows[0].t, times: [...groups.keys()], values: [...groups.values()] };
+}
 
 export function PricingClient() {
   const [s, set, shareUrl] = useUrlState(URL_SCHEMA, URL_DEFAULTS);
-  const { face, coupon: couponPct, yield: yieldPct, years, freq, solve: mode, price: marketPrice, shifts: mags, horizon, hshift: horizonShift } = s;
-  const setFace = (v: number) => set({ face: v });
-  const setCouponPct = (v: number) => set({ coupon: v });
-  const setYieldPct = (v: number) => set({ yield: v });
-  const setYears = (v: number) => set({ years: v });
-  const setFreq = (v: number) => set({ freq: v as 1 | 2 | 4 });
-  const setMode = (v: "price" | "yield") => set({ solve: v });
-  const setMarketPrice = (v: number) => set({ price: v });
-  const setMags = (v: number[]) => set({ shifts: v });
-  const setHorizon = (v: number) => set({ horizon: v });
-  const setHorizonShift = (v: number) => set({ hshift: v });
-
-  const safe = (n: number) => (Number.isFinite(n) ? n : 0);
+  const { rows: market } = useTreasuryRows(30);
+  const curve = useMemo(() => (market ? rowToCurve(market[market.length - 1]) : null), [market]);
+  const marketYield = curve?.length ? Math.round(curveYieldAt(curve, s.years) * 100) / 100 : null;
 
   const m = useMemo(() => {
-    const coupon = safe(couponPct) / 100;
-    const yrs = Math.max(0.5, safe(years));
-    const f = safe(face);
-    const y = mode === "price" ? safe(yieldPct) / 100 : solveYield(f, coupon, yrs, freq, Math.max(1, safe(marketPrice)));
+    const coupon = s.coupon / 100;
+    const y = s.solve === "price" ? s.yield / 100 : solveYield(100, coupon, s.years, s.freq, s.px, s.conv);
+    const bond: BondParams = { face: s.face, coupon, yield_: y, years: s.years, freq: s.freq, convention: s.conv };
+    const a = bondAnalytics(bond);
+    const per100 = 100 / s.face;
+    const price = a.price * per100;
+    const maturity = a.times[a.times.length - 1];
 
-    const { cashflows, times } = bondCashflows(f, coupon, yrs, freq);
-    const pv = priceFromCashflows(cashflows, times, y);
-    const dur = modifiedDuration(cashflows, times, y);
-    const conv = convexity(cashflows, times, y);
-    const dollar01 = dv01(cashflows, times, y);
-    const curY = currentYield(f, coupon, pv);
-    const annualCoupon = couponIncome(f, coupon);
-    const dropFor1pct = (dur * 0.01 - 0.5 * conv * 0.0001) * 100;
+    // Price against yield, 3 points either side, with the straight line duration draws.
+    const yields = Array.from({ length: 61 }, (_, i) => y - 0.03 + i * 0.001).filter((v) => v > -0.01);
+    const actual = priceYieldCurve(100, coupon, s.years, s.freq, yields, s.conv);
+    const lines: Series[] = [
+      { id: "price", label: "Price", color: PRIMARY, points: actual.map((p) => [p.yield * 100, p.price]) },
+      { id: "duration", label: "Estimate from duration alone", color: REFERENCE, dash: true, points: yields.map((v) => [v * 100, price * (1 - a.duration * (v - y))]) },
+    ];
 
-    // Price–yield bowl centred on the current yield.
-    const lo = Math.max(0.0005, y - 0.05);
-    const hi = y + 0.05;
-    const yields = Array.from({ length: 61 }, (_, i) => lo + ((hi - lo) * i) / 60);
-    const pyCurve = priceYieldCurve(f, coupon, yrs, freq, yields);
+    const horizon = Math.min(s.horizon, maturity);
+    const [down, up] = scenarioShift(bond, [-100, 100]);
+    return {
+      up, down, y, a, price, per100, maturity, lines, horizon,
+      payments: paymentBars(discountedCashflows(a.cashflows, a.times, a.continuousYield).map((f) => ({ ...f, cf: f.cf * per100, pv: f.pv * per100 })), (coupon * 100) / s.freq, s.freq),
+      krds: bondKeyRates(bond),
+      rows: scenarioShift(bond, symmetricShifts(s.shifts)),
+      hold: horizonReturn(bond, horizon, s.hshift, { reinvest: true }),
+      currentYield: currentYield(s.face, coupon, a.price),
+    };
+  }, [s]);
 
-    const dcf = discountedCashflows(cashflows, times, y);
-    const krds = keyRateDurations(cashflows, times, y);
-    const rows = scenarioShift({ face: f, coupon, yield_: y, years: yrs, freq }, symmetricShifts(mags));
-    const hz = horizonReturn({ face: f, coupon, yield_: y, years: yrs, freq }, Math.min(horizon, yrs), horizonShift);
-
-    return { y, pv, dur, conv, dollar01, curY, annualCoupon, dropFor1pct, pyCurve, dcf, krds, rows, hz, yrs };
-  }, [face, couponPct, yieldPct, years, freq, mode, marketPrice, mags, horizon, horizonShift]);
-
-  const incomeShare = m.hz.totalValue > 0 ? (m.hz.couponIncome / m.hz.totalValue) * 100 : 0;
+  const gap = m.price - 100;
+  const why =
+    Math.abs(gap) < 0.005
+      ? "It trades at par, because its coupon equals the yield."
+      : `It trades ${gap > 0 ? "above" : "below"} par, because its ${s.coupon}% coupon is ${gap > 0 ? "higher" : "lower"} than the ${pct(m.y)} yield.`;
+  const couponShare = m.payments.values.reduce((a, v) => a + v.coupons, 0) / m.price;
+  const annual = m.hold.annualizedReturn;
 
   return (
-    <div className="space-y-8">
-      <header className="rise">
-        <div className="eyebrow">Fixed income · continuous compounding</div>
-        <h1 className="mt-1.5 text-3xl sm:text-4xl">Bond Pricing &amp; Risk Lab</h1>
-        <p className="mt-2 max-w-2xl text-[var(--muted)]">
-          Price, duration, convexity, DV01, scenario reprices and holding-period returns — interactive,
-          with hand-rolled D3. Move any input and every chart updates live.
-        </p>
-        <div className="mt-4">
-          <CopyLinkButton getUrl={shareUrl} />
-        </div>
-      </header>
+    <div className="space-y-14">
+      <PageHeader title="Bond pricing" method="pricing" actions={<CopyLinkButton getUrl={shareUrl} />}>
+        Price a fixed-coupon bond and see how much it would gain or lose if yields moved. Change any input and every figure below updates.
+      </PageHeader>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_1fr]">
-        {/* Inputs */}
-        <Card className="rise">
-          <h2 className="mb-4 text-lg">Inputs</h2>
+      <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 lg:grid-cols-[20rem_1fr]">
+        <section aria-label="Bond terms" className="space-y-5 rounded-lg bg-panel p-5">
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Face value" unit="$" value={face} step={100} min={0} onChange={setFace} />
-            <Field label="Maturity" unit="yr" value={years} step={1} min={0.5} max={30} onChange={setYears} slider />
-            <div className="col-span-2">
-              <Field label="Coupon" unit="%" value={couponPct} step={0.25} min={0} max={15} onChange={setCouponPct} slider />
-            </div>
-            {/* Full row: in a half-width cell the three options wrapped into a stacked blob. */}
-            <div className="col-span-2">
-              <span className="eyebrow">Coupon frequency</span>
-              <div className="mt-1.5">
-                <Segmented ariaLabel="Coupon frequency" options={FREQ} value={freq} onChange={(v) => setFreq(v as number)} />
+            <NumberField label="Coupon" unit="%" step={0.125} {...LIMITS.coupon} value={s.coupon} onChange={(coupon) => set({ coupon })} />
+            <NumberField label="Maturity" unit="years" step={0.5} {...LIMITS.years} value={s.years} onChange={(years) => set({ years })} />
+            <NumberField label="Face value" unit="$" step={1000} {...LIMITS.face} value={s.face} onChange={(face) => set({ face })} />
+            <SelectField label="Coupons a year" options={COUPONS_A_YEAR} value={s.freq} onChange={(freq) => set({ freq })} />
+          </div>
+          {Math.abs(m.maturity - s.years) > 1e-9 && <p className="text-sm text-muted">Priced as {m.maturity} years: maturities are rounded to a whole number of coupon periods.</p>}
+          <Segmented label="Start from a known" options={MODE} value={s.solve} onChange={(solve) => set({ solve })} />
+          {s.solve === "price" ? (
+            <div>
+              <NumberField label="Yield to maturity" unit="%" step={0.05} {...LIMITS.yield} value={s.yield} onChange={(v) => set({ yield: v })} />
+              {/* Reserves its line while the curve loads. */}
+              <div className="mt-2 min-h-9 pointer-coarse:min-h-11">
+                {marketYield !== null && marketYield !== s.yield && (
+                  <button type="button" className={button("inline")} onClick={() => set({ yield: marketYield })}>
+                    Use today’s Treasury yield, {marketYield.toFixed(2)}%
+                  </button>
+                )}
               </div>
             </div>
-          </div>
+          ) : (
+            <NumberField label="Price per 100 of face value" step={0.25} {...LIMITS.px} value={s.px} onChange={(px) => set({ px })} hint={<>The yield that matches this price is {pct(m.y, 3)}.</>} />
+          )}
+          <SelectField label="Yield quoted as" options={CONVENTIONS} value={s.conv} onChange={(conv) => set({ conv })} />
+        </section>
 
-          <div className="mt-5">
-            <span className="eyebrow">Solve for</span>
-            <div className="mt-1.5">
-              <Segmented ariaLabel="Solve mode" options={MODE} value={mode} onChange={(v) => setMode(v as "price" | "yield")} />
+        <Figure title={s.solve === "price" ? `This bond is worth ${money(m.price)} per 100 of face value` : `At a price of ${money(s.px)}, this bond yields ${pct(m.y)}`} subtitle={why}>
+          <Stats className="sm:grid-cols-3!">
+            <Stat label="Price" value={money(m.price)} sub={`${ticks32(m.price)} in 32nds`} />
+            <Stat label="Value" value={`$${money0(m.a.price)}`} sub={`for $${money0(s.face)} face`} />
+            <Stat label="Duration" value={m.a.duration.toFixed(2)} sub="modified, in years" />
+            <Stat label="DV01" value={`$${money(m.a.dv01)}`} sub="per basis point" />
+            <Stat label="Convexity" value={m.a.convexity.toFixed(1)} sub="years squared" />
+            <Stat label="Current yield" value={pct(m.currentYield)} sub="coupon ÷ price" />
+          </Stats>
+          <p className="mt-6 max-w-[68ch] text-sm text-muted">
+            Duration is the percentage lost when yields rise by one point, before convexity softens it. DV01 is the same risk in dollars: what one basis point,
+            0.01%, costs on ${money0(s.face)} of this bond.
+          </p>
+        </Figure>
+      </div>
+
+      <Figure
+        title={`A one-point rise in yields costs ${pct(-m.up.pctChange, 1)}, a one-point fall gains ${pct(m.down.pctChange, 1)}`}
+        subtitle="Price per 100 of face value. The gap between the curve and the dashed line is convexity: gains are larger, and losses smaller, than duration alone suggests."
+      >
+        <div className="grid grid-cols-1 items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+          <LineChart
+            ariaLabel="Bond price against yield, with the straight-line duration estimate"
+            exportTitle="Bond price against yield"
+            series={m.lines}
+            xLabel="Yield (%)"
+            yLabel="Price per 100"
+            formatX={(v) => `${+v.toFixed(2)}%`}
+            formatValue={(v) => v.toFixed(2)}
+            marker={{ x: m.y * 100, y: m.price, label: money(m.price) }}
+            height={340}
+          />
+          <div>
+            <MultiSelect label="Compare moves of" options={SHIFTS.map((v) => ({ label: `±${v} bps`, value: v }))} value={s.shifts} onChange={(shifts) => set({ shifts })} />
+            <div className="mt-5">
+              <ScenarioTable label="Price after a parallel move in yields" rows={m.rows} valueLabel="Price" per100={m.per100} />
+            </div>
+            <div className="mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+              <p className="max-w-[44ch] text-sm text-muted">Estimate uses duration and convexity; the other columns reprice every payment.</p>
+              <ExportButtons
+                title="Bond scenarios"
+                csv={() => ({
+                  columns: ["Shift (bps)", "New yield (%)", "Price per 100", "Change per 100", "Change (%)", "Duration + convexity estimate (%)"],
+                  rows: m.rows.map((r) => [r.shiftBps, r.newYield * 100, r.newPrice * m.per100, r.dollarChange * m.per100, r.pctChange * 100, r.approxPctChange * 100]),
+                })}
+              />
             </div>
           </div>
+        </div>
+      </Figure>
 
-          <div className="mt-4">
-            {mode === "price" ? (
-              <Field label="Yield" unit="%" value={yieldPct} step={0.25} min={0} max={15} onChange={setYieldPct} slider />
-            ) : (
-              <>
-                <Field label="Market price" unit="$" value={marketPrice} step={5} min={1} onChange={setMarketPrice} />
-                <p className="mt-2 text-sm text-[var(--muted)]">
-                  Implied yield <span className="tabnum font-semibold text-[var(--accent)]">{(m.y * 100).toFixed(3)}%</span>
-                </p>
-              </>
-            )}
-          </div>
-        </Card>
-
-        {/* Valuation */}
-        <Card className="rise">
-          <h2 className="mb-4 text-lg">Valuation &amp; risk</h2>
-          <Metric label={mode === "price" ? "Present value" : "Price (input)"} value={money(mode === "price" ? m.pv : safe(marketPrice))} tone="accent" size="lg" />
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Metric label="Modified duration" value={`${m.dur.toFixed(2)} yrs`} />
-            <Metric label="Convexity" value={m.conv.toFixed(2)} />
-            <Metric label="DV01" value={`$${m.dollar01.toFixed(3)}`} sub="per 1 bp" />
-            <Metric label="Current yield" value={`${(m.curY * 100).toFixed(2)}%`} />
-            <Metric label="Annual coupon" value={`$${money0(m.annualCoupon)}`} />
-            <Metric label="Yield" value={`${(m.y * 100).toFixed(2)}%`} tone={mode === "yield" ? "accent" : "neutral"} />
-          </div>
-          <p className="mt-4 rounded-[var(--radius)] border border-[var(--panel-border)] bg-[var(--accent-dim)] px-4 py-3 text-sm text-[var(--text)]">
-            A <span className="tabnum">1%</span> rise in yield ≈ a{" "}
-            <span className="tabnum font-semibold text-[var(--accent)]">{m.dropFor1pct.toFixed(2)}%</span> drop in price
-            <span className="text-[var(--muted)]"> (duration + convexity estimate).</span>
-          </p>
-        </Card>
-      </div>
-
-      {/* Price–yield + cashflows */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="rise">
-          <h2 className="text-lg">Price vs. yield</h2>
-          <p className="mt-1 text-sm text-[var(--muted)]">The convex curve vs. the straight-line duration estimate.</p>
-          <div className="mt-4">
-            <PriceYieldChart curve={m.pyCurve} currentYield={m.y} currentPrice={m.pv} dv01={m.dollar01} exportTitle="Price vs yield" />
-          </div>
-        </Card>
-        <Card className="rise">
-          <h2 className="text-lg">Where the value sits</h2>
-          <p className="mt-1 text-sm text-[var(--muted)]">Present value of each cashflow; the dashed line is duration.</p>
-          <div className="mt-4">
-            <CashflowChart data={m.dcf} duration={m.dur} exportTitle="Discounted cashflows" />
-          </div>
-        </Card>
-      </div>
-
-      {/* Key-rate risk */}
-      <Card className="rise">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-14 lg:grid-cols-2">
+        <Figure
+          title={`${Math.round((1 - couponShare) * 100)}% of the value is the final repayment`}
+          subtitle={`Present value of each ${m.payments.byYear ? "year’s payments" : "payment"}, per 100 of face value. The dashed line is Macaulay duration, the average wait for the money.`}
+        >
+          <CategoryBarChart
+            ariaLabel="Present value of the bond’s coupons and principal by payment date"
+            exportTitle="Present value of payments"
+            categoryLabel="Years from now"
+            yLabel="Present value"
+            categories={m.payments.times.map((t) => String(+t.toFixed(2)))}
+            series={[
+              { id: "coupons", label: "Coupons", color: SERIES[0], values: m.payments.values.map((v) => v.coupons) },
+              { id: "principal", label: "Principal", color: SERIES[1], values: m.payments.values.map((v) => v.principal || null) },
+            ]}
+            formatY={(v) => (Number.isInteger(v) ? String(v) : v.toFixed(2))}
+            reference={{ at: (m.a.macaulay - m.payments.first) / m.payments.step, label: `${m.a.macaulay.toFixed(1)} years` }}
+            height={302}
+            source="Years from now"
+          />
+        </Figure>
         <KeyRateRisk krds={m.krds} subject="this bond" />
-      </Card>
+      </div>
 
-      {/* Scenario analysis */}
-      <Card className="rise">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg">Scenario analysis</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">Parallel yield shifts — full reprice vs. approximation.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Segmented ariaLabel="Shift magnitudes in basis points" multi options={MAGNITUDES.map((mm) => ({ label: `±${mm}`, value: mm }))} value={mags} onChange={(v) => setMags(v as number[])} />
-            <ExportButtons
-              title="Bond scenario analysis"
-              csv={() => ({
-                columns: ["Shift (bps)", "New yield (%)", "New price", "$ change", "% change", "D + C estimate (%)"],
-                rows: m.rows.map((r) => [r.shiftBps, r.newYield * 100, r.newPrice, r.dollarChange, r.pctChange * 100, r.approxPctChange * 100]),
-              })}
+      <Figure
+        title={`Held for ${yearsText(m.horizon)}${s.hshift === 0 ? " with yields unchanged" : ` with yields ${Math.abs(s.hshift)} bps ${s.hshift > 0 ? "higher" : "lower"} at the end`}, it returns ${pct(annual)} a year`}
+        subtitle={
+          s.hshift === 0
+            ? "With no change in yields, the return is the yield you bought at. Move the slider to see what a different ending does."
+            : "Coupons are reinvested at the starting yield; the bond is then sold at the new one."
+        }
+      >
+        <div className="grid grid-cols-1 items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+          <div className="space-y-6">
+            <RangeField label="Hold for" min={0.5} max={m.maturity} step={0.5} value={m.horizon} format={yearsText} onChange={(horizon) => set({ horizon })} />
+            <RangeField
+              label="Yields at the end"
+              min={-300}
+              max={300}
+              step={25}
+              value={s.hshift}
+              format={(v) => (v === 0 ? "Unchanged" : `${v > 0 ? "+" : "−"}${Math.abs(v)} bps`)}
+              onChange={(hshift) => set({ hshift })}
             />
           </div>
-        </div>
-        <div className="mt-6"><ScenarioChart rows={m.rows} basePrice={m.pv} exportTitle="Bond scenario analysis" /></div>
-
-        <div className="mt-6 hidden overflow-hidden rounded-[var(--radius)] border border-[var(--panel-border)] sm:block">
-          <table className="w-full text-sm">
-            <thead className="bg-[var(--panel-2)] text-left text-[var(--muted)]">
+          <table className="data-table">
+            <caption className="sr-only">Holding-period return, per 100 of face value</caption>
+            <tbody>
+              {[
+                ["Paid", money(m.price)],
+                ["Coupons received", money(m.hold.couponIncome * m.per100)],
+                ["Interest on coupons", money(m.hold.reinvestmentIncome * m.per100)],
+                ["Bond value at the end", money(m.hold.bondValue * m.per100)],
+              ].map(([k, v]) => (
+                <tr key={k}>
+                  <th scope="row" className="font-normal!">
+                    {k}
+                  </th>
+                  <td>{v}</td>
+                </tr>
+              ))}
               <tr>
-                <th className="px-4 py-2.5 font-medium">Shift</th>
-                <th className="px-4 py-2.5 font-medium">New yield</th>
-                <th className="px-4 py-2.5 text-right font-medium">New price</th>
-                <th className="px-4 py-2.5 text-right font-medium">$ change</th>
-                <th className="px-4 py-2.5 text-right font-medium">% change</th>
+                <th scope="row">Total return</th>
+                <td className={`font-semibold ${m.hold.totalReturn >= 0 ? "text-pos" : "text-neg"}`}>{signedPct(m.hold.totalReturn)}</td>
               </tr>
-            </thead>
-            <tbody className="tabnum">
-              {m.rows.map((r) => {
-                const tone = r.shiftBps === 0 ? "text-[var(--muted)]" : r.dollarChange >= 0 ? "text-[var(--pos)]" : "text-[var(--neg)]";
-                return (
-                  <tr key={r.shiftBps} className={`border-t border-[var(--panel-border)] ${r.shiftBps === 0 ? "bg-white/[0.02]" : ""}`}>
-                    <td className="px-4 py-2.5">{r.shiftBps > 0 ? `+${r.shiftBps}` : r.shiftBps} bps</td>
-                    <td className="px-4 py-2.5">{(r.newYield * 100).toFixed(3)}%</td>
-                    <td className="px-4 py-2.5 text-right">{money(r.newPrice)}</td>
-                    <td className={`px-4 py-2.5 text-right ${tone}`}>{r.shiftBps === 0 ? "—" : signedMoney(r.dollarChange)}</td>
-                    <td className={`px-4 py-2.5 text-right ${tone}`}>{r.shiftBps === 0 ? "—" : signedPct(r.pctChange)}</td>
-                  </tr>
-                );
-              })}
+              <tr>
+                <th scope="row">Return per year</th>
+                <td className={`font-semibold ${annual >= 0 ? "text-pos" : "text-neg"}`}>{signedPct(annual)}</td>
+              </tr>
             </tbody>
           </table>
         </div>
-
-        <ul className="mt-6 grid grid-cols-1 gap-2 sm:hidden">
-          {m.rows.map((r) => {
-            const tone = r.shiftBps === 0 ? "text-[var(--muted)]" : r.dollarChange >= 0 ? "text-[var(--pos)]" : "text-[var(--neg)]";
-            return (
-              <li key={r.shiftBps} className="flex items-center justify-between rounded-[var(--radius)] border border-[var(--panel-border)] bg-[var(--panel-2)] px-4 py-3">
-                <div>
-                  <div className="tabnum font-semibold">{r.shiftBps > 0 ? `+${r.shiftBps}` : r.shiftBps} bps</div>
-                  <div className="tabnum text-xs text-[var(--muted)]">y {(r.newYield * 100).toFixed(3)}%</div>
-                </div>
-                <div className="text-right">
-                  <div className="tabnum">{money(r.newPrice)}</div>
-                  <div className={`tabnum text-xs ${tone}`}>{r.shiftBps === 0 ? "—" : signedPct(r.pctChange)}</div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
-
-      {/* Horizon total return */}
-      <Card className="rise">
-        <h2 className="text-lg">Horizon total return</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">
-          Hold for a period, collect coupons, then value the remaining bond under a yield shift.
-        </p>
-
-        <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <Field label={`Holding period (max ${m.yrs}y)`} unit="yr" value={horizon} step={0.5} min={0.5} max={m.yrs} onChange={setHorizon} slider />
-          <Field label="Yield shift at horizon" unit="bps" value={horizonShift} step={25} min={-300} max={300} onChange={setHorizonShift} slider />
-        </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Metric label="Coupon income" value={`$${money(m.hz.couponIncome)}`} />
-          <Metric label="Bond value @ horizon" value={`$${money(m.hz.bondValue)}`} />
-          <Metric label="Total return" value={signedPct(m.hz.totalReturn)} tone={m.hz.totalReturn >= 0 ? "pos" : "neg"} />
-          <Metric label="Annualized" value={signedPct(m.hz.annualizedReturn)} tone={m.hz.annualizedReturn >= 0 ? "pos" : "neg"} />
-        </div>
-
-        {/* composition bar: income vs remaining bond value */}
-        <div className="mt-5">
-          <div className="flex h-3 overflow-hidden rounded-full border border-[var(--panel-border)]">
-            <div className="bg-[var(--accent)]" style={{ width: `${incomeShare}%` }} title="Coupon income" />
-            <div className="bg-[var(--warn)]" style={{ width: `${100 - incomeShare}%` }} title="Bond value at horizon" />
-          </div>
-          <div className="mt-2 flex justify-between text-xs text-[var(--muted)]">
-            <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-sm bg-[var(--accent)]" /> Coupons {incomeShare.toFixed(0)}%</span>
-            <span className="tabnum">Total value @ horizon: ${money(m.hz.totalValue)}</span>
-            <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2 w-2 rounded-sm bg-[var(--warn)]" /> Bond {(100 - incomeShare).toFixed(0)}%</span>
-          </div>
-        </div>
-      </Card>
+      </Figure>
     </div>
   );
 }
+
+const yearsText = (v: number) => `${v} ${v === 1 ? "year" : "years"}`;

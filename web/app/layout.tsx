@@ -1,47 +1,60 @@
-import type { Metadata } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Public_Sans } from "next/font/google";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { CommandPalette } from "@/components/CommandPalette";
-import { AUTHOR, SOURCE_URL, rootMetadata } from "@/lib/site";
+import { THEME_BG } from "@/lib/brand";
+import { AUTHOR, SOURCE_URL, TREASURY_URL, rootMetadata } from "@/lib/site";
+import { THEME_SCRIPT } from "@/lib/theme";
 
-const plexSans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex-sans",
-  display: "swap",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex-mono",
-  display: "swap",
-});
+// Public Sans was drawn for U.S. government sites, a fitting voice for Treasury data, and has
+// both proportional and tabular figures.
+const publicSans = Public_Sans({ subsets: ["latin"], variable: "--font-public-sans", display: "swap" });
 
 export const metadata: Metadata = rootMetadata;
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_BG.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_BG.dark },
+  ],
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plexSans.variable} ${plexMono.variable}`}>
-      <body className="gridlines">
-        <div className="relative z-10">
-          <Nav />
-          <CommandPalette />
-          <main className="mx-auto max-w-6xl px-5 py-8 sm:px-6 sm:py-10">{children}</main>
-          <footer className="mx-auto flex max-w-6xl flex-col gap-2 border-t border-[var(--panel-border)] px-5 pb-10 pt-6 text-xs text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    // The inline script may set data-theme before React hydrates.
+    <html lang="en" className={publicSans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body className="flex min-h-svh flex-col">
+        <Nav />
+        <CommandPalette />
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 outline-none sm:px-6 sm:py-14">
+          {children}
+        </main>
+        <footer className="border-t border-line">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-8 text-sm text-muted sm:px-6 lg:flex-row lg:justify-between">
+            <p className="max-w-[60ch]">
+              Yields from the{" "}
+              <a href={TREASURY_URL} target="_blank" rel="noreferrer" className="link">
+                U.S. Treasury
+              </a>
+              , stock prices from Polygon.io. For education and research, not investment advice.
+            </p>
             <p>
               Built by{" "}
-              <a href={AUTHOR.url} className="text-[var(--muted)] underline decoration-[var(--panel-border-strong)] underline-offset-4 hover:text-[var(--text)] hover:decoration-current">
+              <a href={AUTHOR.url} className="link">
                 {AUTHOR.name}
-              </a>{" "}
-              · Data: U.S. Treasury, Polygon.io
+              </a>
+              . The{" "}
+              <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="link">
+                source is on GitHub
+              </a>
+              .
             </p>
-            <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="text-[var(--muted)] hover:text-[var(--text)]">
-              Source on GitHub ↗
-            </a>
-          </footer>
-        </div>
+          </div>
+        </footer>
       </body>
     </html>
   );

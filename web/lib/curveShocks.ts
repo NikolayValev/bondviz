@@ -25,14 +25,14 @@ export interface ShockSpec {
 }
 
 export const SHOCKS: { kind: ShockKind; label: string; description: string }[] = [
-  { kind: "parallel-up", label: "Parallel +", description: "Every tenor rises by the same amount." },
-  { kind: "parallel-down", label: "Parallel −", description: "Every tenor falls by the same amount." },
-  { kind: "bull-steepener", label: "Bull steepener", description: "Rates fall, the front end most (e.g. the market prices in cuts)." },
-  { kind: "bear-steepener", label: "Bear steepener", description: "Rates rise, the long end most (e.g. term premium or supply)." },
-  { kind: "bull-flattener", label: "Bull flattener", description: "Rates fall, the long end most (e.g. a flight to duration)." },
-  { kind: "bear-flattener", label: "Bear flattener", description: "Rates rise, the front end most (e.g. a hawkish central bank)." },
-  { kind: "twist", label: "Twist", description: "Front end falls and long end rises around a 5Y pivot (steepening twist)." },
-  { kind: "butterfly", label: "Butterfly", description: "Wings rise while the 5Y belly falls (positive butterfly)." },
+  { kind: "parallel-up", label: "Parallel rise", description: "Every yield rises by the same amount." },
+  { kind: "parallel-down", label: "Parallel fall", description: "Every yield falls by the same amount." },
+  { kind: "bull-steepener", label: "Bull steepener", description: "Yields fall, short maturities most, as when the market expects rate cuts." },
+  { kind: "bear-steepener", label: "Bear steepener", description: "Yields rise, long maturities most, as when investors want more for lending long." },
+  { kind: "bull-flattener", label: "Bull flattener", description: "Yields fall, long maturities most, as in a rush to long Treasuries." },
+  { kind: "bear-flattener", label: "Bear flattener", description: "Yields rise, short maturities most, as when a central bank tightens." },
+  { kind: "twist", label: "Twist", description: "Short yields fall and long yields rise, with five years staying put." },
+  { kind: "butterfly", label: "Butterfly", description: "Both ends of the curve rise and the middle falls." },
 ];
 
 /** Shock sizes offered in the UI, in bps. */

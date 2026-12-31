@@ -38,7 +38,7 @@ export function GET() {
 
 export async function POST(req: Request) {
   if (!process.env.GITHUB_MODELS_TOKEN) {
-    return refuse(503, "The AI demo isn't switched on for this deployment. Every other page works without it.");
+    return refuse(503, "The assistant isn’t switched on for this copy of the site. Every other page works without it.");
   }
 
   const key = clientKey(req.headers);
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   }
   const day = perDay.check(key);
   if (!day.allowed) {
-    return refuse(429, "You've reached today's limit for the AI demo. It resets within 24 hours.", day.retryAfterMs);
+    return refuse(429, "You've reached today’s limit for the assistant. It resets within 24 hours.", day.retryAfterMs);
   }
 
   const body = await req.text();

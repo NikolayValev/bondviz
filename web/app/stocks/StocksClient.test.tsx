@@ -30,7 +30,7 @@ describe("StocksClient", () => {
   it("fetches each ticker once and ranks their returns", async () => {
     const tickersFetched = mockApi();
     render(<StocksClient />);
-    const table = await screen.findByRole("table", { name: /Return over 3M/ });
+    const table = await screen.findByRole("table", { name: /Return and risk over 3 months/ });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("MSFT+20.00%"),
@@ -43,7 +43,7 @@ describe("StocksClient", () => {
   it("waits for typing to pause before fetching a new ticker", async () => {
     const tickersFetched = mockApi();
     render(<StocksClient />);
-    await screen.findByRole("table", { name: /Return over 3M/ });
+    await screen.findByRole("table", { name: /Return and risk over 3 months/ });
     const input = screen.getByRole("textbox", { name: /Tickers/ });
     for (const v of ["AAPL, MSFT, GOOGL, T", "AAPL, MSFT, GOOGL, TS", "AAPL, MSFT, GOOGL, TSLA"]) {
       fireEvent.change(input, { target: { value: v } });
@@ -67,9 +67,9 @@ describe("StocksClient", () => {
       }),
     );
     render(<StocksClient />);
-    expect(await screen.findByText(/Couldn.t load: MSFT \(rate limited by Polygon\)/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    const table = await screen.findByRole("table", { name: /Return over 3M/ });
+    expect(await screen.findByText(/Couldn.t load MSFT \(rate limited by Polygon\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
+    const table = await screen.findByRole("table", { name: /Return and risk over 3 months/ });
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(4)); // header + 3 tickers
     expect(msftCalls).toBe(2);
   });
@@ -77,15 +77,25 @@ describe("StocksClient", () => {
   it("shows the key notice and no comparison when Polygon isn't configured", async () => {
     mockApi(false);
     render(<StocksClient />);
-    expect(await screen.findByText("Polygon API key not set")).toBeInTheDocument();
-    expect(screen.queryByText(/Relative performance/)).toBeNull();
+    expect(await screen.findByText("Stock prices aren’t connected here.")).toBeInTheDocument();
+    expect(screen.queryByText(/did best/)).toBeNull();
   });
 
-  it("skips the comparison for a single ticker", async () => {
+  it("names the best and the worst, with risk beside return", async () => {
+    mockApi();
+    render(<StocksClient />);
+    expect(await screen.findByRole("heading", { name: "MSFT did best over 3 months at +20.00%, GOOGL worst at −5.00%" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Volatility" })).toBeInTheDocument();
+    const googl = screen.getByRole("rowheader", { name: /GOOGL/ }).closest("tr");
+    expect(googl).toHaveTextContent("−5.0%"); // worst fall: it only went down
+  });
+
+  it("describes a single ticker without a ranking", async () => {
     window.history.replaceState(null, "", "/stocks?tickers=AAPL");
     mockApi();
     render(<StocksClient />);
-    expect(await screen.findByText("Recent bars")).toBeInTheDocument();
-    expect(screen.queryByText(/Relative performance/)).toBeNull();
+    expect(await screen.findByRole("heading", { name: "AAPL returned +10.00% over 3 months" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "AAPL closed at $110.00 on Oct 5, 2026" })).toBeInTheDocument();
+    expect(screen.queryByText(/did best/)).toBeNull();
   });
 });

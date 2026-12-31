@@ -1,164 +1,181 @@
 import Link from "next/link";
-import { Card } from "@/components/ui/Card";
-import { Metric } from "@/components/ui/Metric";
-import { LineChart, type Series } from "@/components/charts/LineChart";
-import { describeCurve, toBps } from "@/lib/finance";
+import { Figure } from "@/components/ui/Figure";
+import { ScrollRegion } from "@/components/ui/ScrollRegion";
+import { button } from "@/components/ui/button";
+import { dayLabel, shiftMonths } from "@/lib/dates";
+import { signedBps } from "@/lib/format";
+import { homeAnswers } from "@/lib/homeAnswers";
+import { AUTHOR, SOURCE_URL, TREASURY_URL } from "@/lib/site";
+import { marketSnapshot, type KeyRate } from "@/lib/snapshot";
+import { TOOLS } from "@/lib/tools";
 import { fetchTreasuryYear } from "@/lib/treasury";
-import { marketSnapshot, type MarketSnapshot } from "@/lib/snapshot";
-import { SERIES } from "@/lib/chartColors";
-import { TOOLS, TOOL_GROUPS } from "@/lib/tools";
-import { SOURCE_URL } from "@/lib/site";
+import { CurveFigure } from "./CurveFigure";
 import { PrefetchSignal } from "./PrefetchSignal";
 
-// ISR: serve the page statically and refresh the KPI snapshot hourly (the
-// Treasury feed itself is cached hourly in fetchTreasuryYear). force-dynamic
-// blocked TTFB on an upstream XML fetch for every visitor.
+// ISR: serve the page statically and refresh it hourly (the Treasury feed itself is cached hourly
+// in fetchTreasuryYear). force-dynamic blocked TTFB on an upstream XML fetch for every visitor.
 export const revalidate = 3600;
 
-/** This year's and last year's rows (each cached hourly): enough for "a month ago" and "a year
- *  ago" in January too. Either year failing still leaves a snapshot from the other. */
-async function getSnapshot(): Promise<MarketSnapshot | null> {
+/** This year's and last year's curves (each cached hourly): enough for "a year ago" in January
+ *  too. Either year failing still leaves a page from the other. */
+async function getData() {
   const year = new Date().getUTCFullYear();
   const [prev, cur] = await Promise.allSettled([fetchTreasuryYear(year - 1), fetchTreasuryYear(year)]);
   const rows = [prev, cur].flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-  return marketSnapshot(rows);
+  const snap = marketSnapshot(rows);
+  if (!snap) return null;
+  const since = shiftMonths(snap.date, -12);
+  return { snap, answers: homeAnswers(snap, rows.filter((r) => r.date >= since)) };
 }
 
-const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(2)}%`);
-const bps = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : ""}${toBps(v).toFixed(0)} bps`);
-const slopeTone = (v: number | null) => (v === null ? "neutral" : v >= 0 ? "pos" : "neg");
-/** A month's change in percentage points, as signed bps: "+21 bps over the month". */
-const monthMove = (v: number | null | undefined) =>
-  v === null || v === undefined ? undefined : `${v >= 0 ? "+" : "−"}${Math.abs(toBps(v)).toFixed(0)} bps over the month`;
-
-function curveSeries(snap: MarketSnapshot): Series[] {
-  const series: Series[] = [
-    { id: "today", label: `Today (${snap.date})`, color: SERIES[0], points: snap.curve.map((p) => [p.years, p.yield]) },
-  ];
-  if (snap.yearAgo)
-    series.push({
-      id: "year-ago",
-      label: `A year ago (${snap.yearAgo.date})`,
-      color: SERIES[1],
-      points: snap.yearAgo.curve.map((p) => [p.years, p.yield]),
-    });
-  return series;
-}
-
-/** "The 10Y is 118 bps higher than a year ago." */
-function yearOnYear(snap: MarketSnapshot): string {
-  const now = snap.curve.find((p) => p.label === "10Y");
-  const then = snap.yearAgo?.curve.find((p) => p.label === "10Y");
-  if (!now || !then) return "";
-  const d = Math.round(toBps(now.yield - then.yield));
-  return d === 0 ? " The 10Y is unchanged on the year." : ` The 10Y is ${Math.abs(d)} bps ${d > 0 ? "higher" : "lower"} than a year ago.`;
-}
+const FACTS = [
+  {
+    title: "The bond math is written from scratch and tested",
+    text: "Pricing, duration, key-rate risk, the zero-curve bootstrap, carry and PCA are plain TypeScript functions with unit tests, ported from an earlier Python version and checked against textbook results.",
+    link: { label: "Read the formulas", href: "/about" },
+  },
+  {
+    title: "The charts are too",
+    text: "React draws every chart as SVG, with D3 for scales and line paths. You can read values with the arrow keys and download any chart as CSV or PNG.",
+    link: { label: "See the components", href: "/styleguide" },
+  },
+  {
+    title: "Every view is a link",
+    text: "Inputs live in the URL, so a bond, a portfolio or a rate scenario can be shared or bookmarked as it stands.",
+    link: { label: "Open a 30-year bond at a 3% coupon", href: "/pricing?coupon=3&yield=5&years=30" },
+  },
+  {
+    title: "Each change is checked before it ships",
+    text: "Unit tests, browser tests and an accessibility scan run on every push.",
+    link: { label: "Browse the source", href: SOURCE_URL },
+  },
+];
 
 export default async function Home() {
-  const snap = await getSnapshot().catch(() => null);
-  const kpis = snap?.kpis ?? null;
+  const data = await getData().catch(() => null);
   return (
-    <div className="space-y-10">
+    <div className="space-y-14 sm:space-y-16">
       <PrefetchSignal />
-      <section className="rise">
-        <div className="eyebrow">Fixed-income research terminal</div>
-        <h1 className="mt-2 text-5xl font-bold tracking-tight sm:text-6xl">
-          BOND<span className="text-[var(--accent)]">VIZ</span>
-        </h1>
-        <p className="mt-4 max-w-2xl text-lg text-[var(--muted)]">
-          Live U.S. Treasury data, end to end: explore and decompose the yield curve, price and
-          stress-test bonds and portfolios, track the inversion recession signal, or ask for a chart
-          in plain English. Hand-rolled D3 charts on unit-tested bond math.
+      <header className="max-w-[46rem]">
+        <h1 className="text-4xl sm:text-5xl">See what the Treasury curve is doing, and what it does to a bond</h1>
+        <p className="mt-5 text-lg text-muted">
+          BondViz takes the yields the{" "}
+          <a href={TREASURY_URL} target="_blank" rel="noreferrer" className="link">
+            U.S. Treasury
+          </a>{" "}
+          publishes each day and works out what they mean for prices, returns and risk. Designed and built by{" "}
+          <a href={AUTHOR.url} className="link">
+            {AUTHOR.name}
+          </a>
+          .
         </p>
-        <div className="mt-5 flex flex-wrap gap-3 text-sm">
-          <Link
-            href="/yield-curve"
-            className="rounded-full bg-[var(--accent)] px-4 py-2 font-medium text-[var(--on-accent)] transition-opacity hover:opacity-90"
-          >
-            Explore the curve
+      </header>
+
+      {data ? (
+        <>
+          <CurveFigure snap={data.snap} />
+          <KeyRates rates={data.snap.keyRates} date={data.snap.date} />
+        </>
+      ) : (
+        <p className="rounded-lg bg-panel px-5 py-4 text-muted">Today’s Treasury yields couldn’t be loaded. The tools below will try again when you open them.</p>
+      )}
+
+      <section aria-labelledby="questions" className="border-t border-line-strong pt-4">
+        <h2 id="questions" className="text-xl sm:text-2xl">
+          Questions you can answer here
+        </h2>
+        <ul className="mt-6 grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-2">
+          {TOOLS.map((t) => (
+            <li key={t.href}>
+              <h3 className="text-lg">
+                <Link href={t.href} className="link">
+                  {t.question}
+                </Link>
+              </h3>
+              <p className="mt-1.5 max-w-[58ch] text-muted">{data?.answers[t.href] ?? t.description}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="built" className="border-t border-line-strong pt-4">
+        <h2 id="built" className="text-xl sm:text-2xl">
+          How it’s built
+        </h2>
+        <ul className="mt-6 grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-2">
+          {FACTS.map((f) => (
+            <li key={f.title}>
+              <h3 className="text-lg">{f.title}</h3>
+              <p className="mt-1.5 max-w-[58ch] text-muted">{f.text}</p>
+              <FactLink {...f.link} />
+            </li>
+          ))}
+        </ul>
+        <div className="mt-10 flex flex-wrap gap-2">
+          <Link href="/about" className={button("primary")}>
+            How the numbers are worked out
           </Link>
-          <Link
-            href="/about"
-            className="rounded-full border border-[var(--panel-border)] px-4 py-2 text-[var(--muted)] transition-colors hover:bg-white/5 hover:text-[var(--text)]"
-          >
-            How the math works
-          </Link>
-          <a
-            href={SOURCE_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-full border border-[var(--panel-border)] px-4 py-2 text-[var(--muted)] transition-colors hover:bg-white/5 hover:text-[var(--text)]"
-          >
-            View source
+          <a href={SOURCE_URL} target="_blank" rel="noreferrer" className={button("secondary")}>
+            Source on GitHub
           </a>
         </div>
       </section>
-
-      <section className="rise" style={{ animationDelay: "60ms" }}>
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-lg">Market snapshot</h2>
-          {snap && <span className="tabnum text-xs text-[var(--faint)]">as of {snap.date}</span>}
-        </div>
-        {snap === null || kpis === null ? (
-          <Card>
-            <p className="text-[var(--muted)]">Live Treasury snapshot unavailable — open the tools from the nav.</p>
-          </Card>
-        ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-1">
-              <Metric label="10Y Treasury" value={pct(kpis.tenYear)} tone="accent" sub={monthMove(snap.monthChange?.tenYear)} />
-              <Metric
-                label="2s10s spread"
-                value={bps(kpis.twos10s)}
-                tone={slopeTone(kpis.twos10s)}
-                sub={monthMove(snap.monthChange?.twos10s)}
-              />
-              <Metric
-                label="3m10y spread"
-                value={bps(kpis.threeM10Y)}
-                tone={slopeTone(kpis.threeM10Y)}
-                sub={monthMove(snap.monthChange?.threeM10Y)}
-              />
-            </div>
-            <Card>
-              <h3 className="text-base">{snap.yearAgo ? "The curve today vs a year ago" : "The curve today"}</h3>
-              <div className="mt-3">
-                <LineChart
-                  ariaLabel={`Treasury par yield curve on ${snap.date}${snap.yearAgo ? ` and on ${snap.yearAgo.date}` : ""}`}
-                  series={curveSeries(snap)}
-                  xLabel="Maturity (years)"
-                  xScale="sqrt"
-                  yLabel="Yield (%)"
-                  yUnit="%"
-                  height={232}
-                />
-              </div>
-              <p className="mt-2 text-sm text-[var(--muted)]">
-                {describeCurve(snap.curve)}
-                {yearOnYear(snap)}
-              </p>
-            </Card>
-          </div>
-        )}
-      </section>
-
-      {TOOL_GROUPS.map((group, gi) => (
-        <section key={group} className="rise" style={{ animationDelay: `${120 + gi * 60}ms` }}>
-          <h2 className="eyebrow mb-3">{group}</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {TOOLS.filter((t) => t.group === group).map((t) => (
-              <Link key={t.href} href={t.href} className="group">
-                <Card className="h-full transition-all group-hover:border-l-[var(--accent)] group-hover:bg-[var(--panel)]">
-                  <h3 className="flex items-center justify-between text-[var(--accent)]">
-                    {t.title} <span className="transition-transform group-hover:translate-x-1">→</span>
-                  </h3>
-                  <p className="mt-2 text-sm text-[var(--muted)]">{t.description}</p>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
     </div>
+  );
+}
+
+function FactLink({ label, href }: { label: string; href: string }) {
+  const className = "link mt-2 inline-block";
+  return href.startsWith("http") ? (
+    <a href={href} target="_blank" rel="noreferrer" className={className}>
+      {label}
+    </a>
+  ) : (
+    <Link href={href} className={className}>
+      {label}
+    </Link>
+  );
+}
+
+const change = (bps: number | null) => (bps === null ? "–" : signedBps(bps).replace(/^\+0 bps$/, "0 bps"));
+
+function KeyRates({ rates, date }: { rates: KeyRate[]; date: string }) {
+  const ten = rates.find((r) => r.label === "10-year");
+  const year = ten?.year == null ? null : Math.round(ten.year);
+  const title = !ten
+    ? "Key rates"
+    : year === null || year === 0
+      ? `The 10-year Treasury yields ${ten.value.toFixed(2)}%`
+      : `The 10-year Treasury yields ${ten.value.toFixed(2)}%, ${year > 0 ? "up" : "down"} ${Math.abs(year)} bps in a year`;
+  return (
+    <Figure title={title} subtitle={`Closing yields on ${dayLabel(date)} and how they’ve changed. One basis point (bp) is 0.01%.`}>
+      <ScrollRegion label="Key Treasury rates">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Rate</th>
+              <th scope="col">Latest</th>
+              <th scope="col">1 day</th>
+              <th scope="col">1 month</th>
+              <th scope="col">1 year</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rates.map((r) => (
+              <tr key={r.label}>
+                <th scope="row">
+                  {r.label}
+                  {r.about && <span className="ml-2 hidden font-normal text-muted sm:inline">{r.about}</span>}
+                </th>
+                <td className="font-semibold">{r.kind === "yield" ? `${r.value.toFixed(2)}%` : change(r.value)}</td>
+                <td>{change(r.day)}</td>
+                <td>{change(r.month)}</td>
+                <td>{change(r.year)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollRegion>
+    </Figure>
   );
 }

@@ -5,8 +5,8 @@ import { localIsoDate } from "@/lib/dates";
 // come from classes, neither of which exists once the SVG is drawn as a standalone image, so the
 // computed styles are inlined first. The PNG adds what lives outside the SVG on screen: a title,
 // the legend, and a source line. Known limit: an SVG drawn as an image can't load the page's web
-// fonts, so chart text falls back to the stack's system fonts (tick labels stay monospace, so
-// their widths don't change); the title and legend are drawn on the canvas in the page font.
+// fonts, so chart text falls back to the stack's system fonts; the title and legend are drawn on
+// the canvas in the page font.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -17,6 +17,7 @@ const INLINE_PROPS = [
   "stroke-width",
   "stroke-opacity",
   "stroke-dasharray",
+  "stop-color",
   "opacity",
   "font-family",
   "font-size",
@@ -69,15 +70,23 @@ export function standaloneSvg(svg: SVGSVGElement): { markup: string; width: numb
   return { markup, width, height };
 }
 
-/** "var(--series-1)" → that token's value on :root; any other color passes through. */
-export function resolveColor(color: string, root: Element = document.documentElement): string {
-  const m = /^var\((--[\w-]+)\)$/.exec(color.trim());
-  return m ? getComputedStyle(root).getPropertyValue(m[1]).trim() || color : color;
+/** "var(--series-1)" → the color it stands for in the current theme, in a form canvas accepts.
+ *  A token's own value is light-dark(…), which canvas can't read, so an element resolves it. */
+export function resolveColor(color: string): string {
+  if (!color.includes("var(")) return color;
+  const probe = document.createElement("span");
+  probe.style.color = color;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved && !resolved.includes("var(") ? resolved : color;
 }
 
 export interface LegendItem {
   label: string;
   color: string;
+  /** How the series is drawn; a filled box when left out. */
+  mark?: "line" | "dash" | "box" | "dot";
   /** For swatches of translucent marks (bands, fills). */
   opacity?: number;
 }
@@ -88,7 +97,7 @@ const TITLE_H = 34;
 const LEGEND_ROW = 20;
 const FOOTER_H = 26;
 
-/** Render a chart to a PNG blob: title, the chart, its legend and a source line on the panel color. */
+/** Render a chart to a PNG blob: title, the chart, its legend and a source line on the page color. */
 export async function chartPng(svg: SVGSVGElement, title: string, legend: LegendItem[] = []): Promise<Blob> {
   const { markup, width, height } = standaloneSvg(svg);
   const img = new Image();
@@ -97,7 +106,7 @@ export async function chartPng(svg: SVGSVGElement, title: string, legend: Legend
 
   const font = getComputedStyle(document.body).fontFamily;
   const colors = {
-    bg: resolveColor("var(--panel)"),
+    bg: resolveColor("var(--bg)"),
     text: resolveColor("var(--text)"),
     muted: resolveColor("var(--muted)"),
   };
@@ -111,7 +120,7 @@ export async function chartPng(svg: SVGSVGElement, title: string, legend: Legend
   const rows: { x: number; item: LegendItem }[][] = [];
   let x = 0;
   for (const item of legend) {
-    const w = 18 + ctx.measureText(item.label).width;
+    const w = 20 + ctx.measureText(item.label).width;
     if (rows.length === 0 || (x > 0 && x + w > width)) {
       rows.push([]);
       x = 0;
@@ -143,11 +152,24 @@ export async function chartPng(svg: SVGSVGElement, title: string, legend: Legend
     const cy = y + LEGEND_ROW / 2 + 2;
     for (const { x: lx, item } of row) {
       ctx.globalAlpha = item.opacity ?? 1;
-      ctx.fillStyle = resolveColor(item.color);
-      ctx.fillRect(PAD + lx, cy - 4, 12, 8);
+      ctx.fillStyle = ctx.strokeStyle = resolveColor(item.color);
+      if (item.mark === "line" || item.mark === "dash") {
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash(item.mark === "dash" ? [4, 2] : []);
+        ctx.beginPath();
+        ctx.moveTo(PAD + lx, cy);
+        ctx.lineTo(PAD + lx + 14, cy);
+        ctx.stroke();
+      } else if (item.mark === "dot") {
+        ctx.beginPath();
+        ctx.arc(PAD + lx + 6, cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(PAD + lx, cy - 4, 12, 8);
+      }
       ctx.globalAlpha = 1;
       ctx.fillStyle = colors.muted;
-      ctx.fillText(item.label, PAD + lx + 18, cy);
+      ctx.fillText(item.label, PAD + lx + 20, cy);
     }
     y += LEGEND_ROW;
   }

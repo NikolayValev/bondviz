@@ -10,10 +10,11 @@ import {
 } from "@nikolayvalev/command-panel";
 import { DEFAULT_LAYOUT, resizeLayout, type WidgetLayout } from "@/lib/panelLayout";
 import { loadLayouts, saveLayouts } from "./layoutStorage";
-import { ghostBtn } from "./panelChrome";
+import { Icon } from "./Icon";
+import { iconBtn } from "./panelChrome";
 
 // Replaces the package's DashboardGrid: 12-column grid with per-widget column
-// span + height (persisted), header drag-to-reorder (↑/↓ buttons kept for
+// span + height (persisted), header drag-to-reorder (up/down buttons kept for
 // keyboard), a corner resize handle, and its own scroll containment so tall
 // widgets can't stretch the page.
 export function DashboardPanel({
@@ -61,8 +62,8 @@ export function DashboardPanel({
 
   if (widgets.length === 0) {
     return (
-      <div className="grid min-h-[16rem] place-items-center rounded-lg border border-dashed border-[var(--panel-border-strong)] p-8 text-center text-sm text-[var(--muted)] lg:h-full">
-        No pinned widgets yet — ask the chat for a chart, then pin it here.
+      <div className="grid min-h-[16rem] place-items-center rounded-lg bg-panel p-8 text-center text-muted lg:h-full">
+        Your pinned charts go here. Ask for one, then choose Pin.
       </div>
     );
   }
@@ -83,8 +84,8 @@ export function DashboardPanel({
             role="listitem"
             aria-label={widget.title}
             style={{ "--cp-span": layout.span } as React.CSSProperties}
-            className={`cp-item relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-[var(--panel)] transition-[border-color,opacity] ${
-              isDropTarget ? "border-[var(--accent)]" : "border-[var(--panel-border)]"
+            className={`cp-item relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-raised transition-[border-color,opacity] ${
+              isDropTarget ? "border-accent" : "border-line-strong"
             } ${dragIdx === i ? "opacity-50" : ""}`}
             onDragOver={(e) => {
               if (dragIdx === null) return;
@@ -107,10 +108,10 @@ export function DashboardPanel({
                 e.dataTransfer.setData("text/plain", widget.id);
               }}
               onDragEnd={endDrag}
-              className="flex cursor-grab items-center gap-2 border-b border-[var(--panel-border)] px-3 py-2 active:cursor-grabbing"
+              className="flex cursor-grab items-center gap-1 border-b border-line py-1.5 pr-1.5 pl-3 active:cursor-grabbing"
             >
-              <span aria-hidden="true" className="select-none text-xs text-[var(--faint)]">
-                ⠿
+              <span className="-ml-1 text-faint">
+                <Icon name="grip" />
               </span>
               <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{widget.title}</h3>
               {onImprove && (
@@ -119,9 +120,9 @@ export function DashboardPanel({
                   aria-label={`Improve ${widget.title} in chat`}
                   title="Improve in chat"
                   onClick={() => onImprove(widget)}
-                  className={`${ghostBtn} hover:text-[var(--accent)]`}
+                  className={iconBtn}
                 >
-                  ✦
+                  <Icon name="chat" />
                 </button>
               )}
               <button
@@ -129,26 +130,26 @@ export function DashboardPanel({
                 aria-label="Move up"
                 disabled={i === 0}
                 onClick={() => reorder(i, i - 1)}
-                className={`${ghostBtn} hover:text-[var(--text)]`}
+                className={iconBtn}
               >
-                ↑
+                <Icon name="up" />
               </button>
               <button
                 type="button"
                 aria-label="Move down"
                 disabled={i === widgets.length - 1}
                 onClick={() => reorder(i, i + 1)}
-                className={`${ghostBtn} hover:text-[var(--text)]`}
+                className={iconBtn}
               >
-                ↓
+                <Icon name="down" />
               </button>
               <button
                 type="button"
                 aria-label={`Remove ${widget.title}`}
                 onClick={() => unpin(widget.id)}
-                className={`${ghostBtn} hover:text-[var(--neg)]`}
+                className={iconBtn}
               >
-                ✕
+                <Icon name="remove" />
               </button>
             </header>
 
@@ -156,7 +157,7 @@ export function DashboardPanel({
               <WidgetErrorBoundary
                 resetKey={widget.jsx}
                 fallback={(message) => (
-                  <p className="text-sm text-[var(--neg)]">Widget failed: {message}</p>
+                  <p className="text-sm text-neg">This chart couldn’t be drawn: {message}</p>
                 )}
               >
                 <WidgetRenderer source={widget.jsx} registry={registry} />
@@ -167,7 +168,7 @@ export function DashboardPanel({
               type="button"
               aria-label={`Resize ${widget.title} (drag)`}
               onPointerDown={(e) => onResizeStart(e, widget.id)}
-              className="absolute bottom-0 right-0 flex h-5 w-5 cursor-nwse-resize items-end justify-end p-0.5 text-[var(--faint)] transition-colors hover:text-[var(--accent)]"
+              className="absolute bottom-0 right-0 flex h-5 w-5 cursor-nwse-resize items-end justify-end p-0.5 text-faint transition-colors hover:text-accent"
             >
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                 <path d="M9 1v8H1" fill="none" stroke="currentColor" strokeWidth="1.5" />

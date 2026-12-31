@@ -16,11 +16,11 @@ export function download(blob: Blob, filename: string) {
 }
 
 const BUTTON =
-  "inline-flex min-h-7 items-center gap-1 rounded-full border border-[var(--panel-border)] px-2.5 text-xs text-[var(--muted)] transition-colors hover:bg-white/5 hover:text-[var(--text)] disabled:opacity-60";
+  "relative inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted transition-colors hover:bg-panel hover:text-text disabled:opacity-60 pointer-coarse:h-11 pointer-coarse:px-3";
 
 function DownloadIcon() {
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 4v11" />
       <path d="m7 10 5 5 5-5" />
       <path d="M5 20h14" />
@@ -73,9 +73,9 @@ export function ExportButtons({
   };
 
   return (
-    <div className={`flex items-center gap-1.5 ${className}`}>
+    <div className={`-mr-2 flex items-center ${className}`}>
       {png === "failed" && (
-        <span role="status" className="text-xs text-[var(--muted)]">
+        <span role="status" className="text-sm text-muted">
           Image export failed
         </span>
       )}

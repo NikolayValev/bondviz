@@ -31,21 +31,21 @@ export function ChartReadout({
       {box && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute z-10 min-w-32 rounded-md border border-[var(--panel-border-strong)] bg-[var(--panel-2)] px-2.5 py-2 text-xs shadow-lg"
+          className="pointer-events-none absolute z-10 min-w-32 whitespace-nowrap rounded-md border border-line-strong bg-raised px-3 py-2 text-sm"
           style={{
             top: box.top,
             left: box.x,
             transform: box.flip ? `translateX(calc(-100% - ${offset}px))` : `translateX(${offset}px)`,
           }}
         >
-          <div className="tabnum mb-1 text-[var(--text)]">{box.title}</div>
+          <div className="mb-1 font-medium tabular-nums">{box.title}</div>
           {box.rows.map((r) => (
-            <div key={r.id} className="flex items-center justify-between gap-4 text-[var(--muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                {r.color && <span className="inline-block h-2 w-2 rounded-full" style={{ background: r.color }} />}
+            <div key={r.id} className="flex items-center justify-between gap-5 text-muted">
+              <span className="inline-flex items-center gap-2">
+                {r.color && <span className="inline-block size-2 rounded-full" style={{ background: r.color }} />}
                 {r.label}
               </span>
-              <span className="tabnum text-[var(--text)]">{r.text}</span>
+              <span className="font-medium tabular-nums text-text">{r.text}</span>
             </div>
           ))}
           {box.footer}

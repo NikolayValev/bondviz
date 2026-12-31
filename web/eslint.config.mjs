@@ -7,6 +7,8 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    // Playwright rewrites this while it runs.
+    "test-results/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

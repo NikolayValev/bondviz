@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
-import { LineChart, maturityLabel, timeTickLabels } from "@/components/charts/LineChart";
+import { fitTicks, LineChart, maturityLabel, timeTickLabels } from "@/components/charts/LineChart";
 
 describe("LineChart", () => {
   it("renders one path per series when given explicit dimensions", () => {
@@ -16,7 +16,7 @@ describe("LineChart", () => {
       />,
     );
     expect(container.querySelectorAll("path.series-line")).toHaveLength(2);
-    expect(container.querySelector("svg")?.getAttribute("aria-label")).toBe("test chart");
+    expect(container.querySelector("svg[role=img]")?.getAttribute("aria-label")).toBe("test chart");
   });
 
   it("puts time-axis ticks on UTC month starts within the data range", () => {
@@ -58,6 +58,15 @@ describe("LineChart", () => {
   });
 });
 
+describe("fitTicks", () => {
+  it("thins ticks evenly until they fit", () => {
+    const weeks = Array.from({ length: 13 }, (_, i) => i);
+    expect(fitTicks(weeks, 9)).toEqual([0, 2, 4, 6, 8, 10, 12]);
+    expect(fitTicks(weeks, 13)).toEqual(weeks);
+    expect(fitTicks([], 5)).toEqual([]);
+  });
+});
+
 describe("timeTickLabels", () => {
   it("shows the year on the first month tick and at each January", () => {
     const ticks = ["2025-11-01", "2025-12-01", "2026-01-01", "2026-02-01"].map(Date.parse);
@@ -91,7 +100,7 @@ describe("LineChart readout", () => {
 
   it("steps through values with the arrow keys and announces them", () => {
     const { container } = render(curve);
-    const svg = container.querySelector("svg") as SVGSVGElement;
+    const svg = container.querySelector("svg[role=img]") as SVGSVGElement;
     expect(svg.getAttribute("tabindex")).toBe("0");
     fireEvent.keyDown(svg, { key: "ArrowRight" });
     const live = container.querySelector("[aria-live]") as HTMLElement;
@@ -111,7 +120,7 @@ describe("LineChart readout", () => {
     const { container, rerender } = render(
       <LineChart ariaLabel="c" width={400} height={200} series={series([[1, 4], [2, 5], [3, 6]])} />,
     );
-    const svg = container.querySelector("svg") as SVGSVGElement;
+    const svg = container.querySelector("svg[role=img]") as SVGSVGElement;
     fireEvent.keyDown(svg, { key: "End" });
     expect(container.querySelector(".crosshair")).toBeTruthy();
     rerender(<LineChart ariaLabel="c" width={400} height={200} series={series([[1, 7], [2, 8], [3, 9], [4, 10]])} />);
@@ -121,7 +130,7 @@ describe("LineChart readout", () => {
 
   it("follows the pointer without announcing it", () => {
     const { container, getByText } = render(curve);
-    const svg = container.querySelector("svg") as SVGSVGElement;
+    const svg = container.querySelector("svg[role=img]") as SVGSVGElement;
     // Plot starts 48px in and spans 336px over 0–10 years: 48 + 336 × 0.2 ≈ the 2Y point.
     fireEvent.pointerMove(svg, { clientX: 48 + 336 * 0.2 });
     expect(getByText("2Y")).toBeInTheDocument();
@@ -140,28 +149,48 @@ describe("maturityLabel", () => {
   });
 });
 
-describe("LineChart √ maturity axis", () => {
-  it("spaces maturities by their square root, with round-number ticks", () => {
-    const { container } = render(
-      <LineChart
-        ariaLabel="curve"
-        width={400}
-        height={200}
-        xLabel="Maturity (years)"
-        xScale="sqrt"
-        series={[{ id: "c", label: "C", color: "red", points: [[1 / 12, 4.1], [2, 4.8], [30, 5.6]] }]}
-      />,
+describe("LineChart maturity axis", () => {
+  const draw = (width: number) => {
+    const { container, unmount } = render(
+      <LineChart ariaLabel="curve" width={width} height={200} xType="tenor" series={[{ id: "c", label: "C", color: "red", points: [[1 / 12, 4.1], [2, 4.8], [30, 5.6]], dots: true }]} />,
     );
-    const iw = 400 - 48 - 16;
-    // x ticks are the groups holding a 6px tick mark (y ticks hold a full-width grid line).
+    // x ticks are the groups holding a 5px tick mark (y ticks hold a full-width grid line).
     const ticks = Array.from(container.querySelectorAll("g[transform]"))
-      .filter((g) => g.querySelector(":scope > line")?.getAttribute("y2") === "6")
-      .map((g) => ({ tf: g.getAttribute("transform") ?? "", label: g.textContent ?? "" }));
-    expect(ticks.map((t) => t.label)).toEqual(["0", "1", "2", "5", "10", "20", "30"]);
-    const xOf = (label: string) => Number(/translate\(([\d.]+)/.exec(ticks.find((t) => t.label === label)!.tf)?.[1]);
-    expect(xOf("1")).toBeCloseTo(Math.sqrt(1 / 30) * iw, 6);
-    expect(xOf("30")).toBeCloseTo(iw, 6);
-    expect(container.textContent).toContain("Maturity (years) · √ scale");
+      .filter((g) => g.querySelector(":scope > line")?.getAttribute("y2") === "5")
+      .map((g) => ({ label: g.textContent ?? "", x: Number(/translate\(([\d.]+)/.exec(g.getAttribute("transform") ?? "")?.[1]) }));
+    const dots = container.querySelectorAll("circle").length;
+    unmount();
+    return { ticks, dots };
+  };
+
+  it("spaces maturities by their square root and labels them as tenors", () => {
+    const { ticks, dots } = draw(600);
+    const iw = 600 - 48 - 16;
+    expect(ticks.map((t) => t.label)).toEqual(["3M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y"]);
+    expect(ticks.find((t) => t.label === "1Y")!.x).toBeCloseTo(Math.sqrt(1 / 30) * iw, 6);
+    expect(ticks.find((t) => t.label === "30Y")!.x).toBeCloseTo(iw, 6);
+    expect(dots).toBe(3); // one per quoted maturity
+  });
+
+  it("labels fewer maturities on a phone", () => {
+    expect(draw(320).ticks.map((t) => t.label)).toEqual(["3M", "2Y", "5Y", "10Y", "20Y", "30Y"]);
   });
 });
 
+describe("LineChart legend and marker", () => {
+  it("names two or more series, and leaves a lone series to the title", () => {
+    const one = { id: "a", label: "Alpha", color: "red", points: [[0, 1], [1, 2]] as [number, number][] };
+    const { queryByText, rerender } = render(<LineChart ariaLabel="c" width={400} series={[one]} />);
+    expect(queryByText("Alpha")).toBeNull();
+    rerender(<LineChart ariaLabel="c" width={400} series={[one, { ...one, id: "b", label: "Beta", dash: true }]} />);
+    expect(queryByText("Alpha")).toBeInTheDocument();
+    expect(queryByText("Beta")).toBeInTheDocument();
+  });
+
+  it("marks one highlighted point with its label", () => {
+    const { container } = render(
+      <LineChart ariaLabel="c" width={400} marker={{ x: 1, y: 2, label: "Here: 2" }} series={[{ id: "a", label: "A", color: "red", points: [[0, 1], [2, 3]] }]} />,
+    );
+    expect(container.querySelector("g.marker")?.textContent).toBe("Here: 2");
+  });
+});

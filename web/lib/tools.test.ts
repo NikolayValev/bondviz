@@ -17,14 +17,14 @@ describe("tool registry", () => {
     for (const g of TOOL_GROUPS) expect(TOOLS.some((t) => t.group === g)).toBe(true);
   });
 
-  it("links every tool from the nav, plus the methodology page", () => {
+  it("links every tool from the nav, plus the methods page", () => {
     expect(NAV_LINKS.map((l) => l.href)).toEqual([...TOOLS.map((t) => t.href), "/about"]);
     for (const l of NAV_LINKS) expect(existsSync(`${appDir}${l.href}/page.tsx`), l.href).toBe(true);
   });
 
   it("builds page metadata and rejects unknown routes", () => {
     const m = toolMetadata("/pricing");
-    expect(m.title).toBe("Bond Pricing & Risk Lab");
+    expect(m.title).toBe("Bond pricing");
     expect(m.openGraph.url).toBe("/pricing");
     expect(() => toolMetadata("/nope")).toThrow();
   });

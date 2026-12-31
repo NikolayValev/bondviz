@@ -1,238 +1,254 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Card } from "@/components/ui/Card";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { LineChart, Series } from "@/components/charts/LineChart";
-import { rowToCurve, spreadSeries, describeCurve, toBps } from "@/lib/finance";
-import { bootstrapZeros, type ParInterpolation } from "@/lib/curve";
-import { SERIES } from "@/lib/chartColors";
-import { Heatmap } from "@/components/charts/Heatmap";
-import { YieldRow } from "@/lib/types";
-import { iso } from "@/lib/format";
-import { SHOCK_SIZES, SHOCKS, type ShockKind } from "@/lib/curveShocks";
-import { useUrlState } from "@/components/useUrlState";
-import { oneOf, type Schema } from "@/lib/urlState";
-import { ShockScenario } from "./ShockScenario";
-import { LazyMount } from "@/components/LazyMount";
-import { nearestRow } from "@/lib/snapshot";
-import { shiftMonths } from "@/lib/dates";
+import { useMemo } from "react";
+import { Figure } from "@/components/ui/Figure";
+import { LoadError } from "@/components/ui/LoadError";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { Segmented } from "@/components/ui/Segmented";
+import { RangeField } from "@/components/ui/fields";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { LazyMount } from "@/components/LazyMount";
+import { CategoryBarChart } from "@/components/charts/CategoryBarChart";
+import { Heatmap } from "@/components/charts/Heatmap";
+import { LineChart, Series } from "@/components/charts/LineChart";
+import { useTreasuryRows } from "@/components/useTreasuryRows";
+import { useUrlState } from "@/components/useUrlState";
+import { CHANGED, PRIMARY, REFERENCE, SERIES } from "@/lib/chartColors";
+import { bootstrapZeros, type ParInterpolation } from "@/lib/curve";
+import { curveMove, largestChange } from "@/lib/curveMoves";
+import { SHOCK_SIZES, SHOCKS, type ShockKind } from "@/lib/curveShocks";
+import { dayLabel, shiftMonths } from "@/lib/dates";
+import { rowToCurve, spreadSeries, toBps } from "@/lib/finance";
+import { signedBps } from "@/lib/format";
+import { nearestRow } from "@/lib/snapshot";
+import { TREASURY_SOURCE } from "@/lib/sources";
+import { TWO_YEARS } from "@/lib/treasuryRows";
+import type { CurvePoint, YieldRow } from "@/lib/types";
+import { oneOf, type Codec, type Schema } from "@/lib/urlState";
+import { ShockScenario } from "./ShockScenario";
 
-const COMPARE = [
-  { label: "1M ago", months: 1, color: SERIES[1] },
-  { label: "3M ago", months: 3, color: SERIES[2] },
-  { label: "6M ago", months: 6, color: SERIES[3] },
-  { label: "1Y ago", months: 12, color: SERIES[4] },
+const PRESETS = [
+  { label: "1 month", value: "1M", months: 1 },
+  { label: "3 months", value: "3M", months: 3 },
+  { label: "6 months", value: "6M", months: 6 },
+  { label: "1 year", value: "1Y", months: 12 },
+  { label: "2 years", value: "2Y", months: 24 },
 ];
 
-// The shock scenario and the bootstrap's par interpolation live in the URL:
-// /yield-curve?shock=twist&bp=100&interp=linear
-const URL_DEFAULTS = { shock: "bear-steepener" as ShockKind, bp: 50, interp: "pchip" as ParInterpolation };
+/** The comparison: a preset like "1Y", or a date picked on the slider. */
+const versus: Codec<string> = {
+  encode: (v) => v,
+  decode: (raw) => (PRESETS.some((p) => p.value === raw) || (/^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw))) ? raw : undefined),
+};
+
+// Everything a visitor can change lives in the URL: /yield-curve?vs=2026-03-16&shock=twist&bp=100
+const URL_DEFAULTS = { vs: "1Y", shock: "bear-steepener" as ShockKind, bp: 50 as number, interp: "pchip" as ParInterpolation };
 const URL_SCHEMA: Schema<typeof URL_DEFAULTS> = {
+  vs: versus,
   shock: oneOf(SHOCKS.map((s) => s.kind)),
-  bp: oneOf(SHOCK_SIZES),
+  bp: oneOf<number>(SHOCK_SIZES),
   interp: oneOf<ParInterpolation>(["pchip", "linear"]),
 };
 
 const INTERPOLATIONS = [
-  { label: "Monotone cubic", value: "pchip" as const },
-  { label: "Linear", value: "linear" as const },
+  { label: "Smooth", value: "pchip" as const },
+  { label: "Straight lines", value: "linear" as const },
 ];
 
+const points = (curve: CurvePoint[]) => curve.map((p) => [p.years, p.yield] as [number, number]);
+
+/** One curve a week, ending with the latest, so two years fit across a screen. */
+const weekly = (rows: YieldRow[]) => rows.filter((_, i) => (rows.length - 1 - i) % 5 === 0);
+
 export function YieldCurveClient() {
-  const [rows, setRows] = useState<YieldRow[] | null>(null);
-  const [error, setError] = useState(false);
+  const { rows, error, retry } = useTreasuryRows(TWO_YEARS);
   const [url, setUrl, shareUrl] = useUrlState(URL_SCHEMA, URL_DEFAULTS);
 
-  useEffect(() => {
-    const end = new Date();
-    const start = new Date();
-    start.setFullYear(start.getFullYear() - 1);
-    start.setDate(start.getDate() - 14);
-    fetch(`/api/treasury/range?start=${iso(start)}&end=${iso(end)}`)
-      .then((r) => r.json())
-      .then((d) => setRows(d.rows ?? []))
-      .catch(() => setError(true));
-  }, []);
-
-  const view = useMemo(() => {
-    if (!rows || rows.length === 0) return null;
-    const latest = rows[rows.length - 1];
-    const latestCurve = rowToCurve(latest);
-    const tenorsPresent = latestCurve.map((p) => p.label);
-    const heatmap = {
-      dates: rows.map((r) => r.date),
-      tenors: tenorsPresent,
-      values: rows.map((r) => {
-        const m = new Map(rowToCurve(r).map((p) => [p.label, p.yield] as const));
-        return tenorsPresent.map((lab) => m.get(lab) ?? null);
-      }),
-    };
-
-    const curveSeries: Series[] = [
-      { id: "latest", label: latest.date, color: SERIES[0], points: latestCurve.map((p) => [p.years, p.yield]) },
-    ];
-    for (const c of COMPARE) {
-      const row = nearestRow(rows, shiftMonths(latest.date, -c.months));
-      if (row) {
-        const pts = rowToCurve(row).map((p) => [p.years, p.yield] as [number, number]);
-        if (pts.length) curveSeries.push({ id: c.label, label: c.label, color: c.color, points: pts });
-      }
-    }
-
-    const { twos10s, threeM10Y } = spreadSeries(rows);
-    const spreadSeriesData: Series[] = [
-      { id: "2s10s", label: "2s10s", color: SERIES[0], points: twos10s.map(([t, v]) => [t, toBps(v)]) },
-      { id: "3m10y", label: "3m10y", color: SERIES[1], points: threeM10Y.map(([t, v]) => [t, toBps(v)]) },
-    ];
-
-    return { latest, latestCurve, curveSeries, spreadSeriesData, heatmap };
-  }, [rows]);
-
-  const latestCurve = view?.latestCurve;
-  const bootstrapSeries = useMemo(() => {
-    if (!latestCurve) return [];
-    const boot = bootstrapZeros(
-      latestCurve.map((p) => ({ years: p.years, yieldPct: p.yield })),
-      { interpolation: url.interp },
-    );
-    const series: Series[] = [
-      { id: "par", label: "Par", color: SERIES[0], points: latestCurve.map((p) => [p.years, p.yield]) },
-      { id: "zero", label: "Zero", color: SERIES[1], points: boot.grid.map((t, i) => [t, boot.zero[i] * 100]) },
-      { id: "fwd", label: "Forward (6M)", color: SERIES[2], points: boot.grid.map((t, i) => [t, boot.forward[i] * 100]) },
-    ];
-    return series;
-  }, [latestCurve, url.interp]);
-
-  // The heading renders in every state so it's in the prerendered HTML (it's the LCP element)
-  // and the page keeps a heading while loading or on error.
-  const header = <h1 className="text-2xl">Yield Curve Explorer</h1>;
-  if (error)
-    return (
-      <div className="space-y-6">
-        {header}
-        <p className="text-[var(--muted)]">Treasury data is unavailable right now.</p>
-      </div>
-    );
-  if (!view)
-    return (
-      <div className="space-y-6">
-        {header}
-        <div role="status" aria-label="Loading Treasury data" className="space-y-6">
-          <Skeleton className="h-96" />
-          <Skeleton className="h-80" />
+  return (
+    <div className="space-y-14">
+      {/* The header renders in every state, so it's in the prerendered HTML and stays on error. */}
+      <PageHeader title="Yield curve" method="curve" actions={<CopyLinkButton getUrl={shareUrl} />}>
+        What the U.S. government pays to borrow, from one month to 30 years. Compare today’s curve with an earlier one, then test what a move would do to
+        Treasury prices.
+      </PageHeader>
+      {error ? (
+        <LoadError what="Treasury yields" onRetry={retry} />
+      ) : rows ? (
+        <Loaded rows={rows} url={url} setUrl={setUrl} />
+      ) : (
+        <div role="status" aria-label="Loading Treasury yields" className="space-y-14">
+          <Skeleton className="h-[34rem]" />
+          <Skeleton className="h-[30rem]" />
         </div>
-      </div>
-    );
+      )}
+    </div>
+  );
+}
+
+function Loaded({ rows, url, setUrl }: { rows: YieldRow[]; url: typeof URL_DEFAULTS; setUrl: (patch: Partial<typeof URL_DEFAULTS>) => void }) {
+  const latest = rows[rows.length - 1];
+  const curve = useMemo(() => rowToCurve(latest), [latest]);
+
+  const preset = PRESETS.find((p) => p.value === url.vs);
+  const then = nearestRow(rows, preset ? shiftMonths(latest.date, -preset.months) : url.vs) ?? rows[0];
+  const thenIndex = rows.indexOf(then);
+
+  const compare = useMemo(() => {
+    const before = rowToCurve(then);
+    const move = curveMove(curve, before);
+    const series: Series[] = [
+      { id: "now", label: dayLabel(latest.date), color: PRIMARY, points: points(curve), dots: true },
+      { id: "then", label: dayLabel(then.date), color: REFERENCE, points: points(before), dots: true },
+    ];
+    return { move, most: largestChange(move.changes), series };
+  }, [curve, latest, then]);
+
+  const history = useMemo(() => {
+    const { twos10s, threeM10Y } = spreadSeries(rows);
+    const toPoints = (s: [number, number][]) => s.map(([t, v]) => [t, toBps(v)] as [number, number]);
+    const spreads: Series[] = [
+      { id: "3m10y", label: "3m10y", color: PRIMARY, points: toPoints(threeM10Y) },
+      { id: "2s10s", label: "2s10s", color: CHANGED, points: toPoints(twos10s) },
+    ];
+    const weeks = weekly(rows);
+    const tenors = curve.map((p) => p.label);
+    const values = weeks.map((r) => {
+      const at = new Map(rowToCurve(r).map((p) => [p.label, p.yield]));
+      return tenors.map((t) => at.get(t) ?? null);
+    });
+    return { spreads, heat: { dates: weeks.map((r) => r.date), tenors, values }, slope: threeM10Y.at(-1)?.[1] ?? null };
+  }, [rows, curve]);
+
+  const implied = useMemo(() => {
+    const boot = bootstrapZeros(curve.map((p) => ({ years: p.years, yieldPct: p.yield })), { interpolation: url.interp });
+    const series: Series[] = [
+      { id: "par", label: "Par yield (quoted)", color: PRIMARY, points: points(curve) },
+      { id: "zero", label: "Zero rate", color: SERIES[2], points: boot.grid.map((t, i) => [t, boot.zero[i] * 100]) },
+      { id: "fwd", label: "Six-month forward rate", color: CHANGED, points: boot.grid.map((t, i) => [t, boot.forward[i] * 100]) },
+    ];
+    const peak = boot.forward.reduce((a, v, i) => (v > a.v ? { v, t: boot.grid[i] } : a), { v: -Infinity, t: 0 });
+    return { series, peak };
+  }, [curve, url.interp]);
+
+  const { move, most } = compare;
 
   return (
-    <div className="space-y-6">
-      {header}
-
-      <Card>
-        <h2 className="mb-2 text-lg">Latest curve · {view.latest.date}</h2>
-        <LineChart
-          ariaLabel="Latest Treasury yield curve by maturity"
-          exportTitle={`Treasury yield curve ${view.latest.date}`}
-          series={[view.curveSeries[0]]}
-          xLabel="Maturity (years)"
-          xScale="sqrt"
-          yLabel="Yield (%)"
-          yUnit="%"
-        />
-        <p className="mt-2 text-sm text-[var(--muted)]">{describeCurve(view.latestCurve)}</p>
-      </Card>
-
-      <Card>
-        <h2 className="mb-2 text-lg">Curve shifts vs the past</h2>
-        <LineChart
-          ariaLabel="Latest yield curve compared with prior periods"
-          exportTitle="Curve shifts vs the past"
-          series={view.curveSeries}
-          xLabel="Maturity (years)"
-          xScale="sqrt"
-          yLabel="Yield (%)"
-          yUnit="%"
-        />
-      </Card>
-
-      <ShockScenario
-        curve={view.latestCurve}
-        date={view.latest.date}
-        kind={url.shock}
-        sizeBps={url.bp}
-        onChange={({ kind, sizeBps }) => setUrl({ shock: kind, bp: sizeBps })}
-        shareUrl={shareUrl}
-      />
-
-      <Card>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg">Zero & forward curve (bootstrapped)</h2>
-          <Segmented
-            ariaLabel="Par interpolation between tenors"
-            options={INTERPOLATIONS}
-            value={url.interp}
-            onChange={(v) => setUrl({ interp: v as ParInterpolation })}
-          />
-        </div>
-        <LazyMount minHeight={320}>
+    <>
+      <Figure
+        title={`${move.headline ?? "The curve today"} ${move.headline ? `since ${dayLabel(then.date)}` : ""}`.trim()}
+        subtitle={
+          <>
+            Treasury par yields by maturity.
+            {most && ` The ${most.label} moved most, by ${signedBps(most.bps)}.`}
+            {move.name && ` Traders call this a ${move.name}.`}
+          </>
+        }
+        controls={
+          <>
+            <Segmented label="Compare with" options={PRESETS} value={preset?.value ?? ""} onChange={(v) => setUrl({ vs: v })} />
+            <RangeField
+              label="Or pick a date"
+              className="w-full sm:w-72"
+              min={0}
+              max={Math.max(1, rows.length - 2)}
+              step={1}
+              value={Math.min(thenIndex, rows.length - 2)}
+              format={(i) => dayLabel(rows[i]?.date ?? then.date)}
+              onChange={(i) => setUrl({ vs: rows[i].date })}
+            />
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <LineChart
-            ariaLabel={`Bootstrapped zero and forward curves vs par, ${url.interp === "pchip" ? "monotone cubic" : "linear"} par interpolation`}
-            series={bootstrapSeries}
-            exportTitle={`Zero and forward curve (${url.interp === "pchip" ? "monotone cubic" : "linear"})`}
-            xLabel="Maturity (years)"
-            xScale="sqrt"
+            ariaLabel={`Treasury par yields by maturity on ${dayLabel(latest.date)} and ${dayLabel(then.date)}`}
+            exportTitle={`Treasury curve, ${dayLabel(latest.date)} and ${dayLabel(then.date)}`}
+            series={compare.series}
+            xType="tenor"
+            yLabel="Yield (%)"
+            yUnit="%"
+            height={340}
+            source={TREASURY_SOURCE}
+          />
+          <div>
+            <h3 className="mb-2 text-sm font-medium tracking-normal text-muted">Change at each maturity</h3>
+            <CategoryBarChart
+              ariaLabel={`Change in yield at each maturity since ${dayLabel(then.date)}, in basis points`}
+              exportTitle={`Change in Treasury yields since ${then.date}`}
+              categoryLabel="Maturity"
+              yLabel="Basis points"
+              yUnit=" bps"
+              formatY={(v) => String(Math.round(v)).replace("-", "−")}
+              categories={move.changes.map((c) => c.label)}
+              series={[{ id: "change", label: "Change", color: PRIMARY, values: move.changes.map((c) => c.bps) }]}
+              height={340}
+            />
+          </div>
+        </div>
+      </Figure>
+
+      <ShockScenario curve={curve} kind={url.shock} sizeBps={url.bp} onChange={({ kind, sizeBps }) => setUrl({ shock: kind, bp: sizeBps })} />
+
+      <Figure
+        title={
+          history.slope === null
+            ? "The slope over two years"
+            : history.slope > 0
+              ? `Ten-year yields are ${Math.round(toBps(history.slope))} bps above three-month bills`
+              : `Ten-year yields are ${Math.abs(Math.round(toBps(history.slope)))} bps below three-month bills`
+        }
+        subtitle="The slope of the curve over two years: the 10-year yield minus the 3-month (3m10y) and minus the 2-year (2s10s). Below zero, the curve is inverted."
+      >
+        <LazyMount minHeight={380}>
+          <LineChart
+            ariaLabel="3m10y and 2s10s spreads over two years, in basis points"
+            exportTitle="Treasury curve spreads"
+            series={history.spreads}
+            xType="time"
+            yLabel="Basis points (bps)"
+            zeroBaseline
+            height={300}
+            source={TREASURY_SOURCE}
+          />
+        </LazyMount>
+      </Figure>
+
+      <Figure title="Two years of curves, week by week" subtitle="Each column is one week’s curve, with short maturities at the bottom. Stronger color means a higher yield.">
+        <LazyMount minHeight={380}>
+          <Heatmap
+            ariaLabel="Treasury yields by maturity, weekly over two years"
+            exportTitle="Treasury yields by week"
+            dates={history.heat.dates}
+            tenors={history.heat.tenors}
+            values={history.heat.values}
+            unit="%"
+            source={TREASURY_SOURCE}
+          />
+        </LazyMount>
+      </Figure>
+
+      <Figure
+        title={`Forward rates peak at ${(implied.peak.v * 100).toFixed(2)}%, ${implied.peak.t} years out`}
+        subtitle="Zero rates discount a single payment; forward rates are the future six-month rates that would make every maturity pay the same. Both are derived from the par curve."
+        controls={<Segmented label="Fill the gaps between maturities with" options={INTERPOLATIONS} value={url.interp} onChange={(v) => setUrl({ interp: v })} />}
+      >
+        <LazyMount minHeight={400}>
+          <LineChart
+            ariaLabel="Par, zero and six-month forward rates by maturity"
+            series={implied.series}
+            exportTitle={`Zero and forward curve (${url.interp === "pchip" ? "smooth" : "linear"})`}
+            xType="tenor"
             yLabel="Rate (%)"
             yUnit="%"
+            height={320}
+            source="Bootstrapped from the Treasury par curve; annual compounding"
           />
         </LazyMount>
-        <p className="mt-2 text-sm text-[var(--muted)]">
-          Par yields are treated as semiannual par coupons and bootstrapped into discount factors;
-          zero rates are annual-compounded, and forwards are the implied 6-month rates. Between
-          quoted tenors the par curve is filled in with a monotone cubic by default. Linear
-          interpolation (the Python reference&apos;s choice) bends the curve at every tenor, and the
-          forward curve turns each bend into a jump, most visibly at 20Y.
+        <p className="mt-3 max-w-[68ch] text-sm text-muted">
+          Forwards exaggerate any kink in the curve. Joining the quoted maturities with straight lines puts a kink at each one, which shows up as jumps in the
+          forward rate, most of all at 20 years. The smooth fit passes through the same quotes without them.
         </p>
-      </Card>
-
-      <Card>
-        <h2 className="mb-2 text-lg">Key spreads over time</h2>
-        <LazyMount minHeight={320}>
-          <LineChart
-            ariaLabel="2s10s and 3m10y spreads over time"
-            exportTitle="Key spreads over time"
-            series={view.spreadSeriesData}
-            xType="time"
-            xLabel="Date"
-            yLabel="Spread (bps)"
-            yUnit=""
-            zeroBaseline
-          />
-        </LazyMount>
-        <p className="mt-2 text-sm text-[var(--muted)]">
-          Negative spreads indicate inversion. Lines below the dashed zero line mark inverted regimes.
-        </p>
-      </Card>
-
-      <Card>
-        <h2 className="mb-2 text-lg">Yield heatmap (time × tenor)</h2>
-        <LazyMount minHeight={300}>
-          <Heatmap
-            ariaLabel="Treasury yields by tenor over time"
-            exportTitle="Yield heatmap"
-            dates={view.heatmap.dates}
-            tenors={view.heatmap.tenors}
-            values={view.heatmap.values}
-            unit="%"
-          />
-        </LazyMount>
-        <p className="mt-2 text-sm text-[var(--muted)]">
-          Each row is a date (oldest at the top), each column a tenor; brighter cells are higher
-          yields (see the scale below the chart).
-          Watch horizontal bands for tenor-specific moves and diagonal gradients for rolling
-          steepeners or flatteners.
-        </p>
-      </Card>
-    </div>
+      </Figure>
+    </>
   );
 }

@@ -140,7 +140,7 @@ export interface InversionPeriod {
   end: string;
   /** Separate runs of inverted days merged into this period. */
   runs: number;
-  /** Trading days with 10y–3m ≤ 0. */
+  /** Trading days with 3m10y ≤ 0. */
   invertedDays: number;
   maxDepthBps: number;
   outcome: PeriodOutcome;
@@ -220,12 +220,16 @@ export function signalRecord(periods: InversionPeriod[], firstDate: string): Sig
   };
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const word = (n: number) => WORDS[n] ?? String(n);
+const plural = (n: number, one: string, many = `${one}s`) => `${word(n)} ${n === 1 ? one : many}`;
 
-/** The record in one paragraph, e.g. "Since 1990, 10y–3m has inverted in 5 distinct periods…". */
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The record in one paragraph, e.g. "Since 1990, the curve has inverted in five separate periods…". */
 export function describeRecord(r: SignalRecord, firstDate: string): string {
   const parts = [
-    `Since ${firstDate.slice(0, 4)}, 10y–3m has inverted in ${plural(r.periods, "distinct period")} (runs under six months apart count as one).`,
+    `Since ${firstDate.slice(0, 4)}, the curve has inverted in ${plural(r.periods, "separate period")}.`,
   ];
   if (r.recessionsTestable > 0) {
     const lead =
@@ -238,13 +242,13 @@ export function describeRecord(r: SignalRecord, firstDate: string): string {
     parts.push(
       r.recessionsPreceded === r.recessionsTestable
         ? `Each of the ${plural(r.recessionsTestable, "recession")} ${since} came after one${lead}.`
-        : `${r.recessionsPreceded} of the ${plural(r.recessionsTestable, "recession")} ${since} came after one${lead}.`,
+        : `${capital(word(r.recessionsPreceded))} of the ${plural(r.recessionsTestable, "recession")} ${since} came after one${lead}.`,
     );
   }
   const rest: string[] = [];
-  if (r.falseAlarms) rest.push(`${plural(r.falseAlarms, "period")} had no recession within ${SIGNAL_WINDOW_MONTHS} months`);
-  if (r.pending) rest.push(`${r.pending} ${r.pending === 1 ? "is" : "are"} still inside that window`);
-  if (rest.length) parts.push(rest.join(", and ").replace(/^./, (c) => c.toUpperCase()) + ".");
+  if (r.falseAlarms) rest.push(`${plural(r.falseAlarms, "period")} ${r.falseAlarms === 1 ? "was" : "were"} not followed by a recession within ${SIGNAL_WINDOW_MONTHS} months of ending`);
+  if (r.pending) rest.push(`${word(r.pending)} ${r.pending === 1 ? "is" : "are"} still too recent to judge`);
+  if (rest.length) parts.push(`${capital(rest.join(", and "))}.`);
   return parts.join(" ");
 }
 

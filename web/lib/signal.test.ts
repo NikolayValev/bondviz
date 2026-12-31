@@ -210,9 +210,9 @@ describe("describeRecord", () => {
 
   it("states the record in plain words", () => {
     expect(describeRecord(base, "1990-01-02")).toBe(
-      "Since 1990, 10y–3m has inverted in 5 distinct periods (runs under six months apart count as one). " +
-        "Each of the 3 recessions since 1992 came after one, 8–23 months after it began. " +
-        "1 period had no recession within 24 months, and 1 is still inside that window.",
+      "Since 1990, the curve has inverted in five separate periods. " +
+        "Each of the three recessions since 1992 came after one, 8–23 months after it began. " +
+        "One period was not followed by a recession within 24 months of ending, and one is still too recent to judge.",
     );
   });
 
@@ -220,8 +220,8 @@ describe("describeRecord", () => {
     expect(
       describeRecord({ ...base, periods: 1, recessionsPreceded: 2, leadMonthsMin: 12, leadMonthsMax: 12, falseAlarms: 0, pending: 0 }, "1990-01-02"),
     ).toBe(
-      "Since 1990, 10y–3m has inverted in 1 distinct period (runs under six months apart count as one). " +
-        "2 of the 3 recessions since 1992 came after one, 12 months after it began.",
+      "Since 1990, the curve has inverted in one separate period. " +
+        "Two of the three recessions since 1992 came after one, 12 months after it began.",
     );
   });
 });
