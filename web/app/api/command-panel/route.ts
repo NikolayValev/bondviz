@@ -45,11 +45,11 @@ export async function POST(req: Request) {
   const minute = perMinute.check(key);
   if (!minute.allowed) {
     const s = Math.ceil(minute.retryAfterMs / 1000);
-    return refuse(429, `That's a lot of requests in a row. Try again in ${s}s.`, minute.retryAfterMs);
+    return refuse(429, `That’s a lot of requests in a row. Try again in ${s}s.`, minute.retryAfterMs);
   }
   const day = perDay.check(key);
   if (!day.allowed) {
-    return refuse(429, "You've reached today’s limit for the assistant. It resets within 24 hours.", day.retryAfterMs);
+    return refuse(429, "You’ve reached today’s limit for the assistant. It resets within 24 hours.", day.retryAfterMs);
   }
 
   const body = await req.text();

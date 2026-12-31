@@ -31,7 +31,7 @@ async function getData() {
 const FACTS = [
   {
     title: "The bond math is written from scratch and tested",
-    text: "Pricing, duration, key-rate risk, the zero-curve bootstrap, carry and PCA are plain TypeScript functions with unit tests, ported from an earlier Python version and checked against textbook results.",
+    text: "Pricing, duration, key-rate risk, the zero-curve bootstrap, carry and PCA are plain TypeScript functions with unit tests, ported from an earlier Python version and checked against the textbook formulas.",
     link: { label: "Read the formulas", href: "/about" },
   },
   {
