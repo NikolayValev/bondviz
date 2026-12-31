@@ -115,3 +115,42 @@ describe("pca", () => {
     expect(result.loadings[0]).toHaveLength(result.tenors.length);
   });
 });
+
+describe("pca on daily changes", () => {
+  // A curve built from two known daily factors: a parallel move and a pivot around the belly.
+  const LEVEL = [1, 1, 1, 1];
+  const SLOPE = [-1, -0.4, 0.3, 1];
+  const COLS = ["BC_2YEAR", "BC_5YEAR", "BC_10YEAR", "BC_30YEAR"];
+  const rows: YieldRow[] = [];
+  let y = [4, 4.2, 4.5, 4.8];
+  for (let i = 0; i < 120; i++) {
+    const a = 0.05 * Math.sin(i * 1.7);
+    const b = 0.02 * Math.cos(i * 2.9);
+    y = y.map((v, j) => v + a * LEVEL[j] + b * SLOPE[j]);
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    rows.push({ date, ...Object.fromEntries(COLS.map((c, j) => [c, y[j]])) });
+  }
+  const r = pca(rows, 3, "changes")!;
+
+  it("recovers level then slope, and nothing else", () => {
+    expect(r.explained[0]).toBeGreaterThan(0.8);
+    expect(r.explained[0] + r.explained[1]).toBeCloseTo(1, 6);
+    expect(Math.min(...r.loadings[0])).toBeGreaterThan(0);
+    expect(r.loadings[1][0]).toBeLessThan(0);
+    expect(r.loadings[1][3]).toBeGreaterThan(0);
+  });
+
+  it("scales loadings to bps on a one-standard-deviation day", () => {
+    const d = rows.slice(1).map((x, i) => ((x.BC_30YEAR as number) - (rows[i].BC_30YEAR as number)) * 100);
+    const mean = d.reduce((s, v) => s + v, 0) / d.length;
+    const variance = d.reduce((s, v) => s + (v - mean) ** 2, 0) / (d.length - 1); // sample variance, as in covarianceMatrix
+    // The factors are uncorrelated, so a tenor's variance is the sum of its squared loadings.
+    expect(r.loadings.reduce((s, l) => s + l[3] ** 2, 0)).toBeCloseTo(variance, 6);
+  });
+
+  it("dates scores by the day of the change and ends back at zero (moves are demeaned)", () => {
+    expect(r.scores).toHaveLength(rows.length - 1);
+    expect(r.scores[0].date).toBe(rows[1].date);
+    expect(r.scores.at(-1)!.values[0]).toBeCloseTo(0, 6);
+  });
+});

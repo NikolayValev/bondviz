@@ -5,7 +5,7 @@
 // maturity spreads the short tenors out the way the curve is quoted, so a "steepener" moves
 // 2Y noticeably differently from 3M rather than lumping everything under a year together.
 
-import { bondCashflows, convexity, modifiedDuration, priceFromCashflows } from "@/lib/finance";
+import { scenarioShift } from "@/lib/finance";
 import { CurvePoint } from "@/lib/types";
 
 export type ShockKind =
@@ -91,8 +91,8 @@ export interface BenchmarkImpact {
 
 /**
  * Reprice a benchmark bond at each requested tenor under a shock. Each benchmark pays a
- * semiannual coupon equal to today's yield at its tenor and is priced with the app's
- * continuous-compounding model, before and after its yield moves by the shock at that tenor.
+ * semiannual coupon equal to today's yield at its tenor, so it starts at par (Treasury par yields
+ * are semiannual), and is repriced after its yield moves by the shock at that tenor.
  */
 export function benchmarkImpacts(curve: CurvePoint[], spec: ShockSpec, labels: string[]): BenchmarkImpact[] {
   return labels.flatMap((label) => {
@@ -100,20 +100,18 @@ export function benchmarkImpacts(curve: CurvePoint[], spec: ShockSpec, labels: s
     if (!p) return [];
     const y0 = p.yield / 100;
     const shift = shockBps(spec, p.years);
-    const dy = shift / 10_000;
-    const { cashflows, times } = bondCashflows(100, y0, p.years, 2);
-    const before = priceFromCashflows(cashflows, times, y0);
-    const after = priceFromCashflows(cashflows, times, y0 + dy);
-    const d = modifiedDuration(cashflows, times, y0);
-    const c = convexity(cashflows, times, y0);
+    const [r] = scenarioShift(
+      { face: 100, coupon: y0, yield_: y0, years: p.years, freq: 2, convention: "street" },
+      [shift],
+    );
     return [{
       label,
       years: p.years,
       yieldBefore: p.yield,
       yieldAfter: p.yield + shift / 100,
       shiftBps: shift,
-      pctChange: after / before - 1,
-      approxPctChange: -d * dy + 0.5 * c * dy * dy,
+      pctChange: r.pctChange,
+      approxPctChange: r.approxPctChange,
     }];
   });
 }

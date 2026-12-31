@@ -1,14 +1,11 @@
 // Portfolio-level fixed-income analytics. Pure functions built on the
 // single-bond primitives in finance.ts so a portfolio stays consistent with
-// the individual bond views. Everything is continuous compounding.
+// the individual bond views. Each holding's yield is read in its own convention (BondParams).
 import {
-  bondCashflows,
-  convexity,
-  dv01,
-  keyRateDurations,
+  bondAnalytics,
+  bondKeyRates,
   KEY_RATES,
-  modifiedDuration,
-  priceFromCashflows,
+  scenarioShift,
   TENOR_YEARS,
   type BondParams,
   type KeyRateDuration,
@@ -36,16 +33,8 @@ export interface PortfolioMetrics {
 }
 
 function analyse(h: BondParams) {
-  const freq = h.freq ?? 2;
-  const { cashflows, times } = bondCashflows(h.face, h.coupon, h.years, freq);
-  return {
-    value: priceFromCashflows(cashflows, times, h.yield_),
-    duration: modifiedDuration(cashflows, times, h.yield_),
-    convexity: convexity(cashflows, times, h.yield_),
-    dv01: dv01(cashflows, times, h.yield_),
-    yield: h.yield_,
-    years: h.years,
-  };
+  const a = bondAnalytics(h);
+  return { value: a.price, duration: a.duration, convexity: a.convexity, dv01: a.dv01, yield: h.yield_, years: h.years };
 }
 
 export function portfolioMetrics(holdings: BondParams[]): PortfolioMetrics {
@@ -93,37 +82,22 @@ export function portfolioMetrics(holdings: BondParams[]): PortfolioMetrics {
  *  `newPrice` is total portfolio value and `newYield` is the value-weighted
  *  yield after the shift. */
 export function portfolioScenario(holdings: BondParams[], shiftsBps: number[]): ScenarioRow[] {
-  const prepared = holdings.map((h) => {
-    const freq = h.freq ?? 2;
-    const { cashflows, times } = bondCashflows(h.face, h.coupon, h.years, freq);
-    return {
-      cashflows,
-      times,
-      yield_: h.yield_,
-      value: priceFromCashflows(cashflows, times, h.yield_),
-      duration: modifiedDuration(cashflows, times, h.yield_),
-      convexity: convexity(cashflows, times, h.yield_),
-    };
-  });
-  const base = prepared.reduce((a, p) => a + p.value, 0);
-  const baseYield = base > 0 ? prepared.reduce((a, p) => a + (p.value / base) * p.yield_, 0) : 0;
+  const base = holdings.map(analyse);
+  const total = base.reduce((a, h) => a + h.value, 0);
+  const baseYield = total > 0 ? base.reduce((a, h) => a + (h.value / total) * h.yield, 0) : 0;
+  const perHolding = holdings.map((h) => scenarioShift(h, shiftsBps));
 
-  return shiftsBps.map((shiftBps) => {
-    const dy = shiftBps / 10_000;
-    let newPrice = 0;
-    let approxDollar = 0;
-    for (const p of prepared) {
-      newPrice += priceFromCashflows(p.cashflows, p.times, p.yield_ + dy);
-      approxDollar += p.value * (-p.duration * dy + 0.5 * p.convexity * dy * dy);
-    }
-    const dollarChange = newPrice - base;
+  return shiftsBps.map((shiftBps, i) => {
+    const newPrice = perHolding.reduce((a, rows) => a + rows[i].newPrice, 0);
+    const approxDollar = perHolding.reduce((a, rows, j) => a + rows[i].approxPctChange * base[j].value, 0);
+    const dollarChange = newPrice - total;
     return {
       shiftBps,
-      newYield: baseYield + dy,
+      newYield: baseYield + shiftBps / 10_000,
       newPrice,
       dollarChange,
-      pctChange: base > 0 ? dollarChange / base : 0,
-      approxPctChange: base > 0 ? approxDollar / base : 0,
+      pctChange: total > 0 ? dollarChange / total : 0,
+      approxPctChange: total > 0 ? approxDollar / total : 0,
     };
   });
 }
@@ -134,10 +108,7 @@ export function portfolioScenario(holdings: BondParams[], shiftsBps: number[]): 
  * value-weighted average of the holdings' KRDs and sums to the weighted duration.
  */
 export function portfolioKeyRates(holdings: BondParams[]): KeyRateDuration[] {
-  const perHolding = holdings.map((h) => {
-    const { cashflows, times } = bondCashflows(h.face, h.coupon, h.years, h.freq ?? 2);
-    return { value: priceFromCashflows(cashflows, times, h.yield_), krds: keyRateDurations(cashflows, times, h.yield_) };
-  });
+  const perHolding = holdings.map((h) => ({ value: bondAnalytics(h).price, krds: bondKeyRates(h) }));
   const total = perHolding.reduce((a, h) => a + h.value, 0);
   return KEY_RATES.map((label, k) => {
     const dollar = perHolding.reduce((a, h) => a + h.krds[k].dv01, 0);
