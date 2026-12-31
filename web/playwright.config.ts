@@ -13,12 +13,12 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: `http://localhost:${PORT}`,
-    colorScheme: "dark",
     trace: "retain-on-failure",
   },
+  // One theme each; the smoke tests re-check contrast in the other one.
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } } },
-    { name: "mobile", use: { ...devices["Pixel 5"] } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 }, colorScheme: "light" } },
+    { name: "mobile", use: { ...devices["Pixel 5"], colorScheme: "dark" } },
   ],
   webServer: {
     command: `npx next start -p ${PORT}`,

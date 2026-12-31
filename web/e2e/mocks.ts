@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 
 // Real U.S. Treasury data (public domain) captured from the deployed API: ~2 years of daily par
-// curves, and the 10y–3m / 2s10s spreads since 1990 thinned to weekly to keep the file small.
+// curves, and the 3m10y / 2s10s spreads since 1990 thinned to weekly to keep the file small.
 const range = readFileSync(join(__dirname, "fixtures", "range.json"), "utf-8");
 const spreads = readFileSync(join(__dirname, "fixtures", "spreads.json"), "utf-8");
 
@@ -31,7 +31,7 @@ export async function mockApis(page: Page) {
     const json = { configured: true, bars: bars(q.get("ticker") ?? "", q.get("from") ?? "", q.get("to") ?? "") };
     return r.fulfill({ json });
   });
-  // The AI demo reports itself off, and nothing ever reaches the model.
+  // The assistant reports itself off, and nothing ever reaches the model.
   await page.route("**/api/command-panel**", (r) =>
     r.request().method() === "GET" && !r.request().url().includes("/data")
       ? r.fulfill({ json: { configured: false } })

@@ -10,13 +10,13 @@ test.beforeEach(async ({ page }) => {
   await mockApis(page);
 });
 
-/** The chart <svg> inside the card titled `heading`, scrolled into view and mounted. */
-async function chartIn(page: Page, heading: string) {
-  const card = page.locator("div.rounded-lg", { has: page.getByRole("heading", { name: heading, exact: true }) }).first();
-  await card.scrollIntoViewIfNeeded();
-  const svg = card.locator("svg[role=img]").first();
+/** The figure whose title matches, scrolled into view, and its first chart once mounted. */
+async function figure(page: Page, title: RegExp) {
+  const box = page.getByRole("region", { name: title }).first();
+  await box.scrollIntoViewIfNeeded();
+  const svg = box.locator("svg[role=img]").first();
   await expect(svg).toBeVisible();
-  return { card, svg };
+  return { box, svg };
 }
 
 test("⌘K / Ctrl-K jumps to a tool", async ({ page }) => {
@@ -25,62 +25,121 @@ test("⌘K / Ctrl-K jumps to a tool", async ({ page }) => {
   await page.getByRole("combobox", { name: "Search pages" }).fill("carry");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/carry$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Carry & Roll-Down" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Carry and roll-down" })).toBeVisible();
+});
+
+test("the theme button overrides the system theme and sticks", async ({ page }) => {
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.goto("/pricing");
+  const light = await background();
+  await page.getByRole("button", { name: /dark/i }).click();
+  await expect.poll(background).not.toBe(light);
+  const dark = await background();
+  await page.reload();
+  expect(await background()).toBe(dark);
 });
 
 test("a shared link restores the curve shock", async ({ page }) => {
   await page.goto("/yield-curve?shock=twist&bp=100");
-  await expect(page.getByRole("radio", { name: "Twist" })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Move" })).toHaveValue("twist");
   await expect(page.getByRole("radio", { name: "100 bp" })).toBeChecked();
-  await page.getByRole("radio", { name: "Butterfly" }).click();
+  await expect(page.getByRole("heading", { name: /^A 100 bp twist would cost the 30Y Treasury/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "Move" }).selectOption("butterfly");
   await expect(page).toHaveURL(/shock=butterfly/);
 });
 
 test("pricing inputs live in the URL", async ({ page }) => {
   await page.goto("/pricing?coupon=3&years=30&yield=4.5");
-  await expect(page.getByRole("spinbutton", { name: /coupon/i }).first()).toHaveValue("3");
-  await expect(page.getByRole("spinbutton", { name: /maturity/i }).first()).toHaveValue("30");
+  await expect(page.getByRole("spinbutton", { name: "Coupon" })).toHaveValue("3");
+  await expect(page.getByRole("spinbutton", { name: "Maturity", exact: true })).toHaveValue("30");
+  // PV of a 3% semiannual 30-year bond at a 4.5% bond-equivalent yield.
+  await expect(page.getByRole("heading", { name: "This bond is worth 75.44 per 100 of face value" })).toBeVisible();
+});
+
+test("an impossible input is explained and the last good one kept", async ({ page }) => {
+  await page.goto("/pricing");
+  const maturity = page.getByRole("spinbutton", { name: "Maturity", exact: true });
+  await maturity.fill("900");
+  await expect(page.getByText(/^Enter a number from/)).toBeVisible();
+  await maturity.blur();
+  await expect(maturity).toHaveValue("10");
 });
 
 test("a chart reads its values by keyboard", async ({ page }) => {
   await page.goto("/yield-curve");
-  const { card, svg } = await chartIn(page, "Curve shifts vs the past");
+  const { box, svg } = await figure(page, /since Oct \d+, 2025$/);
   await svg.focus();
   await page.keyboard.press("End");
-  await expect(card.locator("[aria-live]")).toHaveText(/^30Y: .+%, 1M ago .+%/);
+  await expect(box.locator("[aria-live]").first()).toHaveText(/^30Y: Oct 13, 2026 5\.56%, Oct \d+, 2025 .+%/);
   await page.keyboard.press("Escape");
-  await expect(card.locator(".crosshair")).toHaveCount(0);
+  await expect(box.locator(".crosshair")).toHaveCount(0);
 });
 
-test("the heatmap reads date × tenor by keyboard", async ({ page }) => {
+test("the heatmap reads date and maturity by keyboard", async ({ page }) => {
   await page.goto("/yield-curve");
-  const { card, svg } = await chartIn(page, "Yield heatmap (time × tenor)");
+  const { box, svg } = await figure(page, /^Two years of curves/);
   await svg.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(card.locator("[aria-live]")).toHaveText(/^Oct 13, 2026, 1M: \d+\.\d{2}%$/);
+  await expect(box.locator("[aria-live]")).toHaveText("Oct 13, 2026, 1M: 4.10%");
+  await page.keyboard.press("ArrowUp");
+  await expect(box.locator("[aria-live]")).toHaveText("Oct 13, 2026, 2M: 4.15%");
 });
 
 test("a table downloads as CSV", async ({ page }) => {
   await page.goto("/carry");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download Carry and roll-down 3M data as CSV" }).click(),
+    page.getByRole("button", { name: /^Download .* data as CSV$/ }).last().click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^bondviz-carry-and-roll-down-3m-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(download.suggestedFilename()).toMatch(/^bondviz-carry-.*\d{4}-\d{2}-\d{2}\.csv$/);
   const text = readFileSync(await download.path(), "utf-8");
-  expect(text.startsWith("﻿Tenor,Yield (%),Carry (bps),Roll (bps),Total (bps),Breakeven (bps),Return (%)\r\n")).toBe(true);
+  expect(text.slice(1).split("\r\n")[0]).toBe(
+    "Maturity,Yield (%),Income (bps),Roll-down (bps),Repo cost (bps),Net (bps),Breakeven rise (bps),Breakeven repo (%)",
+  );
+});
+
+test("a chart downloads as a PNG", async ({ page }) => {
+  await page.goto("/yield-curve");
+  const { box } = await figure(page, /since Oct \d+, 2025$/);
+  const [download] = await Promise.all([page.waitForEvent("download"), box.getByRole("button", { name: /as PNG$/ }).first().click()]);
+  const png = readFileSync(await download.path());
+  expect(png.subarray(1, 4).toString()).toBe("PNG");
+  expect(png.readUInt32BE(16)).toBeGreaterThan(1000); // width: drawn at two pixels per CSS pixel
+});
+
+test("the feed being down is said plainly, and Try again recovers", async ({ page }) => {
+  let down = true;
+  await page.route("**/api/treasury/range**", (r) => (down ? r.fulfill({ status: 503, json: { error: "unavailable" } }) : r.fallback()));
+  await page.goto("/carry");
+  await expect(page.getByText("Couldn’t load Treasury yields.")).toBeVisible();
+  down = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: /earns the most over 3 months/ })).toBeVisible();
+});
+
+test("a portfolio is edited, repriced and shared by link", async ({ page }) => {
+  await page.goto("/portfolio");
+  await expect(page.getByRole("listitem", { name: "10-year note" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove 30-year bond" }).click();
+  await expect(page.getByRole("listitem", { name: "30-year bond" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add a bond" }).click();
+  await expect(page.getByRole("textbox", { name: "Name of bond 4" })).toHaveValue("Bond 4");
+  await expect(page).toHaveURL(/\?/);
+  const title = await page.getByRole("heading", { name: /for every basis point yields rise$/ }).textContent();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: title ?? "" })).toBeVisible();
 });
 
 test("the recession signal lists inversion periods with what followed", async ({ page }) => {
   await page.goto("/signal");
-  await expect(page.getByText(/has inverted in \d+ distinct periods/)).toBeVisible();
+  await expect(page.getByText(/the curve has inverted in five separate periods/)).toBeVisible();
   const table = page.getByRole("table").filter({ hasText: "What followed" });
   await expect(table.getByText(/Recession from Dec 2007/)).toBeVisible();
   await expect(table.getByText(/Too early to tell/)).toBeVisible();
 });
 
-test("stocks compares tickers rebased to 100", async ({ page }) => {
+test("stocks compares tickers from a common start", async ({ page }) => {
   await page.goto("/stocks?tickers=AAPL,MSFT,GOOGL");
-  const table = page.getByRole("table", { name: /Return over 3M/ });
+  const table = page.getByRole("table", { name: /Return and risk over 3 months/ });
   await expect(table.getByRole("row")).toHaveCount(4);
 });
