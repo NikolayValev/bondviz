@@ -152,7 +152,7 @@
 - **Acceptance:** page shows Card/Metric/Kpi/Segmented + each chart; updates live when tokens change.
 - **Atomic:** single page; no split needed.
 
-### FEAT-10 · Decision: adopt shadcn/ui vs keep hand-rolled kit — **S (spike)**
+### FEAT-10 · Decision: adopt shadcn/ui vs keep hand-rolled kit — **S (spike)** — ✅ DECIDED (2026-12-31: keep the hand-rolled kit)
 
 - **Goal:** resolve the design-system foundation before mass-restyling.
 - **Approach:** short spike doc weighing shadcn (Radix a11y, velocity, `vercel:shadcn` skill) vs the
@@ -161,7 +161,7 @@
 - **Acceptance:** a decision doc with a recommendation; no code unless approved.
 - **Atomic:** single decision doc.
 
-### FEAT-11 · Theming infrastructure (light mode + toggle) — **M** *(only if the new system needs it)*
+### FEAT-11 · Theming infrastructure (light mode + toggle) — **M** — ✅ DONE (2026-12-31: `lib/theme.ts`, `ThemeToggle`, `light-dark()` tokens)
 
 - **Goal:** a second palette + a toggle, app-wide including charts.
 - **Files:** `globals.css`, a `ThemeToggle` in `Nav`, `localStorage` persistence.
@@ -208,6 +208,28 @@
   - **FEAT-14a** — `keyRateDurations` in `finance.ts` + test (sums ≈ total duration).
   - **FEAT-14b** — KRD bar chart in `PricingClient`.
   - **FEAT-14c** — KRD in `PortfolioClient`.
+
+### FEAT-20 · Full UI/UX rework — **L** — ✅ DONE (2026-12-31)
+
+- **Goal:** readable by a recruiter in seconds and right for people who work in rates.
+- **What changed:** every page is a `PageHeader` plus `Figure`s whose titles state the finding, in
+  plain words first. Light and dark themes. Home opens on today's curve with a rate slider and
+  answers each tool's question from live data. See `docs/DESIGN-SYSTEM.md`.
+
+### FEAT-21 · Compare the curve with any date, and name the move — **S** — ✅ DONE (2026-12-31: `lib/curveMoves.ts`, `/yield-curve?vs=`)
+
+### FEAT-22 · Repo financing on carry — **S** — ✅ DONE (2026-12-31: `lib/carry.ts`, `/carry`)
+
+- Net carry after an editable repo rate (ACT/360), with the breakeven yield rise and breakeven repo.
+- **Open:** the default rate is the 1M bill yield, a stand-in. A real overnight rate (SOFR) needs
+  another data source.
+
+### FEAT-23 · Accrued interest, settlement and day counts — **M** — open
+
+- **Goal:** price a real Treasury by maturity date: clean and dirty price, ACT/ACT accrual, T+1.
+- **Why:** today bonds are priced on a coupon date (stated on `/about#limits`). It's the biggest gap
+  someone from a trading desk will notice.
+- **Files:** `web/lib/finance.ts` (+tests against published examples); `PricingClient`.
 
 ---
 
