@@ -27,7 +27,7 @@ describe("SpreadHistoryChart", () => {
     const { container } = render(
       <SpreadHistoryChart width={800} ariaLabel="empty" points={[]} recessions={recessions} />,
     );
-    expect(container.querySelector("svg")).toBeNull();
+    expect(container.querySelector("svg[role=img]")).toBeNull();
   });
 });
 
@@ -54,13 +54,13 @@ describe("SpreadHistoryChart readout", () => {
     const { container } = render(
       <SpreadHistoryChart width={800} ariaLabel="spread history" points={points} recessions={recessions} />,
     );
-    const svg = container.querySelector("svg") as SVGSVGElement;
+    const svg = container.querySelector("svg[role=img]") as SVGSVGElement;
     const live = container.querySelector("[aria-live]") as HTMLElement;
     fireEvent.keyDown(svg, { key: "Home" });
-    expect(live.textContent).toBe("Jan 1, 2019: 10y–3m +30 bps, 2s10s +20 bps");
+    expect(live.textContent).toBe("Jan 1, 2019: 3m10y +30 bps, 2s10s +20 bps");
     fireEvent.keyDown(svg, { key: "ArrowRight" });
     fireEvent.keyDown(svg, { key: "ArrowRight" });
-    expect(live.textContent).toBe("Jan 1, 2020: 10y–3m −20 bps, 2s10s −10 bps");
+    expect(live.textContent).toBe("Jan 1, 2020: 3m10y −20 bps, 2s10s −10 bps");
   });
 
   it("labels years correctly east of UTC", () => {

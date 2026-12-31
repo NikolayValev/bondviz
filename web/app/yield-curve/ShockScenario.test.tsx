@@ -13,7 +13,7 @@ const curve: CurvePoint[] = [
 
 describe("ShockScenario", () => {
   it("lists each benchmark with a signed shift and price change", () => {
-    render(<ShockScenario curve={curve} date="2026-10-13" kind="parallel-up" sizeBps={100} onChange={() => {}} />);
+    render(<ShockScenario curve={curve} kind="parallel-up" sizeBps={100} onChange={() => {}} />);
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
     expect(rows.map((r) => r.firstChild?.textContent)).toEqual(["2Y", "5Y", "10Y", "30Y"]);
     for (const r of rows) {
@@ -22,10 +22,17 @@ describe("ShockScenario", () => {
     }
   });
 
+  it("says in the title what the shock does to the hardest-hit Treasury", () => {
+    const { rerender } = render(<ShockScenario curve={curve} kind="parallel-up" sizeBps={100} onChange={() => {}} />);
+    expect(screen.getByRole("heading")).toHaveTextContent(/^A 100 bp parallel rise would cost the 30Y Treasury 13\.\d%$/);
+    rerender(<ShockScenario curve={curve} kind="parallel-down" sizeBps={100} onChange={() => {}} />);
+    expect(screen.getByRole("heading")).toHaveTextContent(/would earn the 30Y Treasury 1[56]\.\d%$/);
+  });
+
   it("reports shape and size changes through onChange", () => {
     const onChange = vi.fn();
-    render(<ShockScenario curve={curve} date="2026-10-13" kind="parallel-up" sizeBps={50} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Twist" }));
+    render(<ShockScenario curve={curve} kind="parallel-up" sizeBps={50} onChange={onChange} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Move" }), { target: { value: "twist" } });
     expect(onChange).toHaveBeenLastCalledWith({ kind: "twist", sizeBps: 50 });
     fireEvent.click(screen.getByRole("radio", { name: "100 bp" }));
     expect(onChange).toHaveBeenLastCalledWith({ kind: "parallel-up", sizeBps: 100 });

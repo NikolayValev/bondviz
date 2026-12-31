@@ -5,7 +5,7 @@
 // maturity spreads the short tenors out the way the curve is quoted, so a "steepener" moves
 // 2Y noticeably differently from 3M rather than lumping everything under a year together.
 
-import { bondCashflows, convexity, modifiedDuration, priceFromCashflows } from "@/lib/finance";
+import { scenarioShift } from "@/lib/finance";
 import { CurvePoint } from "@/lib/types";
 
 export type ShockKind =
@@ -25,14 +25,14 @@ export interface ShockSpec {
 }
 
 export const SHOCKS: { kind: ShockKind; label: string; description: string }[] = [
-  { kind: "parallel-up", label: "Parallel +", description: "Every tenor rises by the same amount." },
-  { kind: "parallel-down", label: "Parallel −", description: "Every tenor falls by the same amount." },
-  { kind: "bull-steepener", label: "Bull steepener", description: "Rates fall, the front end most (e.g. the market prices in cuts)." },
-  { kind: "bear-steepener", label: "Bear steepener", description: "Rates rise, the long end most (e.g. term premium or supply)." },
-  { kind: "bull-flattener", label: "Bull flattener", description: "Rates fall, the long end most (e.g. a flight to duration)." },
-  { kind: "bear-flattener", label: "Bear flattener", description: "Rates rise, the front end most (e.g. a hawkish central bank)." },
-  { kind: "twist", label: "Twist", description: "Front end falls and long end rises around a 5Y pivot (steepening twist)." },
-  { kind: "butterfly", label: "Butterfly", description: "Wings rise while the 5Y belly falls (positive butterfly)." },
+  { kind: "parallel-up", label: "Parallel rise", description: "Every yield rises by the same amount." },
+  { kind: "parallel-down", label: "Parallel fall", description: "Every yield falls by the same amount." },
+  { kind: "bull-steepener", label: "Bull steepener", description: "Yields fall, short maturities most, as when the market expects rate cuts." },
+  { kind: "bear-steepener", label: "Bear steepener", description: "Yields rise, long maturities most, as when investors want more for lending long." },
+  { kind: "bull-flattener", label: "Bull flattener", description: "Yields fall, long maturities most, as in a rush to long Treasuries." },
+  { kind: "bear-flattener", label: "Bear flattener", description: "Yields rise, short maturities most, as when a central bank tightens." },
+  { kind: "twist", label: "Twist", description: "Short yields fall and long yields rise, with five years staying put." },
+  { kind: "butterfly", label: "Butterfly", description: "Both ends of the curve rise and the middle falls." },
 ];
 
 /** Shock sizes offered in the UI, in bps. */
@@ -91,8 +91,8 @@ export interface BenchmarkImpact {
 
 /**
  * Reprice a benchmark bond at each requested tenor under a shock. Each benchmark pays a
- * semiannual coupon equal to today's yield at its tenor and is priced with the app's
- * continuous-compounding model, before and after its yield moves by the shock at that tenor.
+ * semiannual coupon equal to today's yield at its tenor, so it starts at par (Treasury par yields
+ * are semiannual), and is repriced after its yield moves by the shock at that tenor.
  */
 export function benchmarkImpacts(curve: CurvePoint[], spec: ShockSpec, labels: string[]): BenchmarkImpact[] {
   return labels.flatMap((label) => {
@@ -100,20 +100,18 @@ export function benchmarkImpacts(curve: CurvePoint[], spec: ShockSpec, labels: s
     if (!p) return [];
     const y0 = p.yield / 100;
     const shift = shockBps(spec, p.years);
-    const dy = shift / 10_000;
-    const { cashflows, times } = bondCashflows(100, y0, p.years, 2);
-    const before = priceFromCashflows(cashflows, times, y0);
-    const after = priceFromCashflows(cashflows, times, y0 + dy);
-    const d = modifiedDuration(cashflows, times, y0);
-    const c = convexity(cashflows, times, y0);
+    const [r] = scenarioShift(
+      { face: 100, coupon: y0, yield_: y0, years: p.years, freq: 2, convention: "street" },
+      [shift],
+    );
     return [{
       label,
       years: p.years,
       yieldBefore: p.yield,
       yieldAfter: p.yield + shift / 100,
       shiftBps: shift,
-      pctChange: after / before - 1,
-      approxPctChange: -d * dy + 0.5 * c * dy * dy,
+      pctChange: r.pctChange,
+      approxPctChange: r.approxPctChange,
     }];
   });
 }

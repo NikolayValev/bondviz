@@ -6,7 +6,7 @@ read one or two of them plus the file it's editing and have full context.
 | Doc | Read it when you… |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | …are new to the repo or starting any task. The mental model, file map, the "add a page" recipe, conventions, data contracts, testing. **The default entry point.** |
-| [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) | …are touching look-and-feel, tokens, the design-system swap, or charts. Inventory of every styling decision + a migration playbook. |
+| [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) | …are touching look-and-feel, copy, tokens or charts. The idea behind the design, where each decision lives, and the rules. |
 | [BACKLOG.md](BACKLOG.md) | …are picking up a feature/improvement. Agent-ready briefs (`FEAT-*`) with files, approach, effort, acceptance. |
 | [BUGS.md](BUGS.md) | …are fixing something. Tiered bugs & tech debt (`BUG-*`) with location + fix sketch. |
 | [PORTFOLIO-PLAN.md](PORTFOLIO-PLAN.md) | …deciding what to do next. Phased plan to make the app portfolio-ready; sequences BACKLOG/BUGS items and adds FEAT-15+. |
@@ -20,5 +20,5 @@ Process artifacts (design specs + numbered implementation plans for past feature
 [superpowers/specs/](superpowers/specs/) and [superpowers/plans/](superpowers/plans/) — the two
 most recent are the best templates for building a new tool the way this codebase does.
 
-> Health baseline at last review (2026-10-14): web `npm test` 174 pass · `npm run build` green ·
-> `npx eslint .` clean; Python `pytest` 18 pass.
+> Health baseline at last review (2026-12-31): web `npm test` 424 pass · `npm run e2e` 37 pass ·
+> `npm run build` green · `npx eslint .` clean.

@@ -27,13 +27,19 @@ describe("marketSnapshot", () => {
     row("2026-10-10", 4.25, 4.78, 5.2),
   ];
 
-  it("reports the latest KPIs and their change over a month", () => {
+  it("reports key rates and their change over a day, a month and a year", () => {
     const s = marketSnapshot(rows)!;
     expect(s.date).toBe("2026-10-13");
-    expect(s.kpis.tenYear).toBe(5.21);
-    expect(s.monthChange?.tenYear).toBeCloseTo(0.21, 10);
-    expect(s.monthChange?.twos10s).toBeCloseTo(0.42 - 0.4, 10);
-    expect(s.monthChange?.threeM10Y).toBeCloseTo(0.95 - 0.7, 10);
+    expect(s.keyRates.map((r) => r.label)).toEqual(["3-month", "2-year", "10-year", "2s10s", "3m10y"]); // no 5Y or 30Y in these rows
+    const ten = s.keyRates.find((r) => r.label === "10-year")!;
+    expect(ten.value).toBe(5.21);
+    expect(ten.day).toBeCloseTo(1, 8);
+    expect(ten.month).toBeCloseTo(21, 8);
+    expect(ten.year).toBeCloseTo(118, 8);
+    const slope = s.keyRates.find((r) => r.label === "2s10s")!;
+    expect(slope.value).toBeCloseTo(42, 8); // spreads are in bps
+    expect(slope.month).toBeCloseTo(2, 8);
+    expect(slope.year).toBeCloseTo(42 - 55, 8);
   });
 
   it("includes the curve a year earlier", () => {
@@ -44,8 +50,8 @@ describe("marketSnapshot", () => {
 
   it("leaves out comparisons it has no data near", () => {
     const s = marketSnapshot([row("2026-10-13", 4.26, 4.79, 5.21), row("2026-07-01", 4, 4, 4)])!;
-    expect(s.monthChange).toBeNull();
     expect(s.yearAgo).toBeNull();
+    expect(s.keyRates[0]).toMatchObject({ day: null, month: null, year: null });
   });
 
   it("is null without rows", () => {

@@ -2,19 +2,21 @@
 
 export const SITE_URL = "https://bondviz.nikolayvalev.com";
 export const SITE_NAME = "BondViz";
-export const SITE_TAGLINE = "Fixed-income research terminal on live U.S. Treasury data";
+export const SITE_TAGLINE = "U.S. Treasury yields and bond risk, worked out daily";
 export const SITE_DESCRIPTION =
-  "Explore the live U.S. Treasury yield curve, price and stress-test bonds and portfolios, " +
-  "decompose the curve with PCA and track the inversion recession signal. Hand-rolled D3 on " +
-  "unit-tested bond math.";
+  "See what the Treasury curve is doing and what it does to a bond: spreads, carry, duration, " +
+  "key-rate risk and scenarios, worked out from the yields the U.S. Treasury publishes each day.";
 export const AUTHOR = { name: "Nikolay Valev", url: "https://nikolayvalev.com" };
 export const SOURCE_URL = "https://github.com/NikolayValev/bondviz";
+/** Where the yields come from, for source lines and the methods page. */
+export const TREASURY_URL =
+  "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve";
 
 export const OG_IMAGE = {
   url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: "BondViz: a fixed-income research terminal on live U.S. Treasury data",
+  alt: "BondViz: see what the Treasury curve is doing, and what it does to a bond",
 };
 
 // A page that sets `openGraph` stops inheriting the file-based image from app/opengraph-image,

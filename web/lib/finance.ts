@@ -1,3 +1,4 @@
+import { interp } from "@/lib/interp";
 import { CurvePoint, Kpis, TenorLabel, YieldRow } from "@/lib/types";
 
 export const TENOR_YEARS: Record<TenorLabel, number> = {
@@ -75,12 +76,88 @@ export function convexity(cashflows: number[], times: number[], yieldRate: numbe
   return weighted / price;
 }
 
+// --- Yield conventions --------------------------------------------------------
+// The functions above take a continuously compounded yield, like the Python reference. Markets
+// quote bonds differently: a "street" (bond-equivalent) yield compounds once per coupon period,
+// so a 5% semiannual bond at a 5% yield is worth par. Treasury's own par yields are quoted this
+// way. bondAnalytics converts at the edge and restates the risk measures per unit of the quoted
+// yield, so both conventions share one discounting core.
+
+export type YieldConvention = "street" | "continuous";
+
+/** A yield compounded `freq` times a year → the continuous yield with the same discount factors. */
+export const toContinuous = (y: number, freq: number): number => freq * Math.log(1 + y / freq);
+
+/** The inverse of toContinuous. */
+export const fromContinuous = (yc: number, freq: number): number => freq * (Math.exp(yc / freq) - 1);
+
+/** The continuous yield behind a quoted one. */
+const quotedToContinuous = (y: number, freq: number, convention: YieldConvention): number =>
+  convention === "street" ? toContinuous(y, freq) : y;
+
 export interface BondParams {
   face: number;
   coupon: number;
   yield_: number;
   years: number;
   freq?: number;
+  /** How `yield_` is quoted. Defaults to continuous (the Python reference); the app's pages pass "street". */
+  convention?: YieldConvention;
+}
+
+export interface BondAnalytics {
+  cashflows: number[];
+  times: number[];
+  /** The quoted yield restated with continuous compounding, for discounting. */
+  continuousYield: number;
+  price: number;
+  /** Macaulay duration: the value-weighted average time to each cashflow, in years. */
+  macaulay: number;
+  /** −(1/P)·dP/dy per unit of the quoted yield. */
+  duration: number;
+  /** (1/P)·d²P/dy² per unit of the quoted yield, squared. */
+  convexity: number;
+  /** Dollar price change for a 1bp move in the quoted yield. */
+  dv01: number;
+}
+
+/**
+ * Price and risk of a bond at a quoted yield. With street compounding (m periods a year) and
+ * v = 1 + y/m: duration = Macaulay / v and convexity = Σ tᵢ(tᵢ + 1/m)·PVᵢ / (P·v²). As m → ∞
+ * both become the continuous formulas.
+ */
+export function bondAnalytics(p: BondParams): BondAnalytics {
+  const freq = p.freq ?? 2;
+  const convention = p.convention ?? "continuous";
+  const { cashflows, times } = bondCashflows(p.face, p.coupon, p.years, freq);
+  const yc = quotedToContinuous(p.yield_, freq, convention);
+  const price = priceFromCashflows(cashflows, times, yc);
+  const macaulay = macaulayDuration(cashflows, times, yc);
+  const rawConvexity = convexity(cashflows, times, yc);
+  const v = convention === "street" ? 1 + p.yield_ / freq : 1;
+  const duration = macaulay / v;
+  return {
+    cashflows,
+    times,
+    continuousYield: yc,
+    price,
+    macaulay,
+    duration,
+    convexity: convention === "street" ? (rawConvexity + macaulay / freq) / (v * v) : rawConvexity,
+    dv01: duration * price * 1e-4,
+  };
+}
+
+/** Key-rate durations per unit of the quoted yield; they sum to bondAnalytics(p).duration. */
+export function bondKeyRates(p: BondParams, keyLabels?: TenorLabel[]): KeyRateDuration[] {
+  const freq = p.freq ?? 2;
+  const { cashflows, times, continuousYield } = bondAnalytics(p);
+  const v = p.convention === "street" ? 1 + p.yield_ / freq : 1;
+  return keyRateDurations(cashflows, times, continuousYield, keyLabels).map((k) => ({
+    ...k,
+    krd: k.krd / v,
+    dv01: k.dv01 / v,
+  }));
 }
 
 export interface ScenarioRow {
@@ -97,15 +174,16 @@ export interface ScenarioRow {
  *  (ΔP/P ≈ −D·Δy + ½·C·Δy²) so the UI can show how the quadratic tracks. */
 export function scenarioShift(params: BondParams, shiftsBps: number[]): ScenarioRow[] {
   const freq = params.freq ?? 2;
-  const { cashflows, times } = bondCashflows(params.face, params.coupon, params.years, freq);
-  const basePrice = priceFromCashflows(cashflows, times, params.yield_);
-  const dur = modifiedDuration(cashflows, times, params.yield_);
-  const conv = convexity(cashflows, times, params.yield_);
+  const { cashflows, times, price: basePrice, duration: dur, convexity: conv } = bondAnalytics(params);
 
   return shiftsBps.map((shiftBps) => {
     const dy = shiftBps / 10_000;
     const newYield = params.yield_ + dy;
-    const newPrice = priceFromCashflows(cashflows, times, newYield);
+    const newPrice = priceFromCashflows(
+      cashflows,
+      times,
+      quotedToContinuous(newYield, freq, params.convention ?? "continuous"),
+    );
     const dollarChange = newPrice - basePrice;
     return {
       shiftBps,
@@ -195,7 +273,7 @@ export function couponIncome(face: number, coupon: number): number {
   return face * coupon;
 }
 
-/** Solve for the continuous yield that reprices the bond to a target price.
+/** Solve for the yield that reprices the bond to a target price, quoted in `convention`.
  *  Price is monotonically decreasing in yield, so a bisection is robust. */
 export function solveYield(
   face: number,
@@ -203,7 +281,13 @@ export function solveYield(
   years: number,
   freq: number,
   targetPrice: number,
+  convention: YieldConvention = "continuous",
 ): number {
+  const yc = solveContinuousYield(face, coupon, years, freq, targetPrice);
+  return convention === "street" ? fromContinuous(yc, freq) : yc;
+}
+
+function solveContinuousYield(face: number, coupon: number, years: number, freq: number, targetPrice: number): number {
   const { cashflows, times } = bondCashflows(face, coupon, years, freq);
   const priceAt = (y: number) => priceFromCashflows(cashflows, times, y);
   let lo = -0.5;
@@ -224,16 +308,20 @@ export interface PriceYieldPoint {
   price: number;
 }
 
-/** Price as a function of yield — the convexity "bowl". */
+/** Price as a function of the quoted yield — the convexity "bowl". */
 export function priceYieldCurve(
   face: number,
   coupon: number,
   years: number,
   freq: number,
   yields: number[],
+  convention: YieldConvention = "continuous",
 ): PriceYieldPoint[] {
   const { cashflows, times } = bondCashflows(face, coupon, years, freq);
-  return yields.map((y) => ({ yield: y, price: priceFromCashflows(cashflows, times, y) }));
+  return yields.map((y) => ({
+    yield: y,
+    price: priceFromCashflows(cashflows, times, quotedToContinuous(y, freq, convention)),
+  }));
 }
 
 export interface DiscountedCashflow {
@@ -253,40 +341,48 @@ export function discountedCashflows(
 
 export interface HorizonResult {
   couponIncome: number; // cashflows received on/before the horizon (incl. face if matured)
+  reinvestmentIncome: number; // interest earned on those cashflows up to the horizon
   bondValue: number; // value of remaining cashflows, discounted to the horizon at the new yield
-  totalValue: number; // couponIncome + bondValue
+  totalValue: number; // couponIncome + reinvestmentIncome + bondValue
   initialPrice: number;
   totalReturn: number; // totalValue / initialPrice − 1
-  annualizedReturn: number; // continuously-compounded, per year
+  annualizedReturn: number; // per year, compounded the way the bond's yield is quoted
 }
 
-/** Holding-period total return: collect coupons to the horizon, then value the
- *  remaining bond at the horizon under a parallel yield shift. Coupons are held
- *  (not reinvested) to keep the breakdown transparent. */
+/**
+ * Holding-period total return: collect coupons to the horizon, then value the remaining bond
+ * there under a parallel yield shift. By default coupons sit as cash, as in the Python
+ * reference. With `reinvest` they earn the starting yield until the horizon, so with no shift
+ * the annualized return is exactly the yield you bought at.
+ */
 export function horizonReturn(
   params: BondParams,
   horizonYears: number,
   shiftBps: number,
+  { reinvest = false }: { reinvest?: boolean } = {},
 ): HorizonResult {
   const freq = params.freq ?? 2;
-  const { cashflows, times } = bondCashflows(params.face, params.coupon, params.years, freq);
-  const initialPrice = priceFromCashflows(cashflows, times, params.yield_);
-  const newYield = params.yield_ + shiftBps / 10_000;
+  const convention = params.convention ?? "continuous";
+  const { cashflows, times, price: initialPrice, continuousYield } = bondAnalytics(params);
+  const newYield = quotedToContinuous(params.yield_ + shiftBps / 10_000, freq, convention);
 
   let income = 0;
+  let reinvested = 0;
   let bondValue = 0;
   const eps = 1e-9;
   for (let i = 0; i < cashflows.length; i++) {
     if (times[i] <= horizonYears + eps) {
       income += cashflows[i];
+      if (reinvest) reinvested += cashflows[i] * (Math.exp(continuousYield * Math.max(0, horizonYears - times[i])) - 1);
     } else {
       bondValue += cashflows[i] * Math.exp(-newYield * (times[i] - horizonYears));
     }
   }
-  const totalValue = income + bondValue;
+  const totalValue = income + reinvested + bondValue;
   const totalReturn = totalValue / initialPrice - 1;
-  const annualizedReturn = horizonYears > 0 ? Math.log(totalValue / initialPrice) / horizonYears : 0;
-  return { couponIncome: income, bondValue, totalValue, initialPrice, totalReturn, annualizedReturn };
+  const continuousReturn = horizonYears > 0 ? Math.log(totalValue / initialPrice) / horizonYears : 0;
+  const annualizedReturn = convention === "street" ? fromContinuous(continuousReturn, freq) : continuousReturn;
+  return { couponIncome: income, reinvestmentIncome: reinvested, bondValue, totalValue, initialPrice, totalReturn, annualizedReturn };
 }
 
 export function discountFactors(yieldRate: number, tenors: number[]): { t: number; df: number }[] {
@@ -317,6 +413,11 @@ export function rowToCurve(row: Record<string, unknown>): CurvePoint[] {
   return pts.sort((a, b) => a.years - b.years);
 }
 
+/** The curve's yield (percent) at any maturity: straight lines between quotes, flat past the ends. */
+export function curveYieldAt(curve: CurvePoint[], years: number): number {
+  return interp(years, curve.map((p) => p.years), curve.map((p) => p.yield));
+}
+
 export function spreadSeries(rows: YieldRow[]): {
   twos10s: [number, number][];
   threeM10Y: [number, number][];
@@ -332,14 +433,4 @@ export function spreadSeries(rows: YieldRow[]): {
     if (y10 !== null && y3m !== null) threeM10Y.push([t, y10 - y3m]);
   }
   return { twos10s, threeM10Y };
-}
-
-export function describeCurve(curve: CurvePoint[]): string {
-  const front = curve.find((p) => ["3M", "6M", "1Y", "2Y"].includes(p.label));
-  const long = [...curve].reverse().find((p) => ["10Y", "20Y", "30Y"].includes(p.label));
-  if (!front || !long) return "Incomplete tenor coverage in this snapshot.";
-  const slope = long.yield - front.yield;
-  if (slope < -0.1) return `Inverted: ${long.label} (${long.yield.toFixed(2)}%) below ${front.label} (${front.yield.toFixed(2)}%).`;
-  if (slope < 0.1) return `Roughly flat between ${front.label} and ${long.label}.`;
-  return `Upward sloping: ${long.label} (${long.yield.toFixed(2)}%) above ${front.label} (${front.yield.toFixed(2)}%).`;
 }

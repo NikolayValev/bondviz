@@ -73,7 +73,7 @@ export const dataRegistry = createDataRegistry([
     description:
       "Zero-coupon (spot) curve bootstrapped from the latest par curve on a semiannual grid " +
       "(0.5Y steps out to 30Y), with par yields filled in between tenors by a monotone cubic " +
-      "(as on the Yield Curve page). Values are annual-compounded zero rates in percent.",
+      "(as on the Yield curve page). Values are annual-compounded zero rates in percent.",
     resultSchema: {
       type: "array",
       items: { label: "string (maturity, e.g. '7.5Y')", value: "number (zero rate, percent)" },
@@ -89,8 +89,8 @@ export const dataRegistry = createDataRegistry([
     id: "carry.rollDown",
     description:
       "Carry + roll-down return per tenor over a 3-month horizon on a static curve, in basis " +
-      "points of horizon return (the same numbers as the app's Carry page). `value` is the " +
-      "total; carry/roll components and the breakeven sell-off cushion ride along.",
+      "points of horizon return, for bonds bought with cash (no repo cost; the Carry page shows " +
+      "the same numbers under “Cash”). `value` is the total; carry/roll components and the breakeven sell-off cushion ride along.",
     resultSchema: {
       type: "array",
       items: {

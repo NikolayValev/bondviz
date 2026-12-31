@@ -17,12 +17,12 @@ describe("KeyRateRisk", () => {
     const labels = Array.from(container.querySelectorAll("svg text")).map((t) => t.textContent);
     expect(labels).toContain("5Y");
     expect(labels).not.toContain("7Y"); // no risk past a 5Y bond's maturity
-    expect(screen.getByText(`${modifiedDuration(cashflows, times, 0.04).toFixed(2)} yrs`)).toBeInTheDocument();
+    expect(container).toHaveTextContent(`add up to ${modifiedDuration(cashflows, times, 0.04).toFixed(2)} years`);
   });
 
   it("switches the chart to dollar DV01s", () => {
     render(<KeyRateRisk krds={krds} subject="this bond" />);
-    fireEvent.click(screen.getByRole("radio", { name: "DV01 $" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Dollars" }));
     expect(screen.getByRole("img")).toHaveAttribute("aria-label", expect.stringContaining("DV01 in dollars"));
   });
 });

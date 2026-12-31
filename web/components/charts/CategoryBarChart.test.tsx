@@ -3,7 +3,7 @@ import { render, fireEvent } from "@testing-library/react";
 import { CategoryBarChart } from "@/components/charts/CategoryBarChart";
 
 describe("CategoryBarChart", () => {
-  it("renders an svg with one rect per (series, category) cell", () => {
+  it("draws one bar per (series, category) value", () => {
     const { container, getByRole } = render(
       <CategoryBarChart
         width={600}
@@ -16,8 +16,39 @@ describe("CategoryBarChart", () => {
       />,
     );
     expect(getByRole("img", { name: "test bars" })).toBeTruthy();
-    // 2 series × 3 categories = 6 bar rects (class "bar")
-    expect(container.querySelectorAll("rect.bar").length).toBe(6);
+    expect(container.querySelectorAll("path.bar").length).toBe(6); // 2 series × 3 categories
+  });
+
+  it("marks the net of each stack, and a reference between categories", () => {
+    const { container, getByText } = render(
+      <CategoryBarChart
+        width={600}
+        ariaLabel="net"
+        net="Net return"
+        reference={{ at: 0.5, label: "Duration 3.1" }}
+        categories={["2Y", "5Y"]}
+        series={[
+          { id: "a", label: "Income", color: "red", values: [10, 20] },
+          { id: "b", label: "Cost", color: "blue", values: [-4, -30] },
+        ]}
+      />,
+    );
+    expect(container.querySelectorAll("circle.net")).toHaveLength(2);
+    expect(getByText("Net return")).toBeInTheDocument();
+    expect(container.querySelector("g.reference")?.textContent).toBe("Duration 3.1");
+  });
+
+  it("writes values on the bars when they fit", () => {
+    const texts = (width: number) => {
+      const { container, unmount } = render(
+        <CategoryBarChart width={width} ariaLabel="v" categories={["2Y", "5Y", "10Y"]} valueLabels={(v) => `=${v}`} series={[{ id: "a", label: "A", color: "red", values: [1, 2, 3] }]} />,
+      );
+      const out = Array.from(container.querySelectorAll("text")).map((t) => t.textContent).filter((t) => t?.startsWith("="));
+      unmount();
+      return out;
+    };
+    expect(texts(600)).toEqual(["=1", "=2", "=3"]);
+    expect(texts(180)).toEqual([]);
   });
 });
 
@@ -37,7 +68,7 @@ describe("CategoryBarChart readout", () => {
 
   it("reads each category with a total for stacked bars", () => {
     const { container } = render(chart);
-    const svg = container.querySelector("svg") as SVGSVGElement;
+    const svg = container.querySelector("svg[role=img]") as SVGSVGElement;
     const live = container.querySelector("[aria-live]") as HTMLElement;
     fireEvent.keyDown(svg, { key: "ArrowRight" });
     expect(live.textContent).toBe("2Y: Carry 120 bps, Roll 15 bps, total 135 bps");
@@ -56,7 +87,7 @@ describe("CategoryBarChart readout", () => {
         formatY={(v) => `${v.toFixed(2)} yrs`}
       />,
     );
-    fireEvent.keyDown(container.querySelector("svg") as SVGSVGElement, { key: "Home" });
+    fireEvent.keyDown(container.querySelector("svg[role=img]") as SVGSVGElement, { key: "Home" });
     expect(container.querySelector("[aria-live]")?.textContent).toBe("10Y: KRD 6.73 yrs");
   });
 });

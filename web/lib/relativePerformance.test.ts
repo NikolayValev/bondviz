@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { comparePerformance, rebaseTo100 } from "@/lib/relativePerformance";
+import { annualizedVolatility, comparePerformance, maxDrawdown, rebaseTo100 } from "@/lib/relativePerformance";
 import type { StockBar } from "@/lib/types";
 
 const bar = (date: string, close: number): StockBar => ({
@@ -51,5 +51,25 @@ describe("comparePerformance", () => {
 
   it("handles no data at all", () => {
     expect(comparePerformance([])).toEqual([]);
+  });
+});
+
+describe("annualizedVolatility", () => {
+  it("scales the daily sample deviation of log returns to a year", () => {
+    // Log returns +1%, −1%, +1%, −1%: mean 0, sample variance 4·0.0001/3.
+    const up = Math.exp(0.01);
+    expect(annualizedVolatility([100, 100 * up, 100, 100 * up, 100])).toBeCloseTo(Math.sqrt((0.0004 / 3) * 252), 10);
+  });
+
+  it("is zero for steady growth and null without enough closes", () => {
+    expect(annualizedVolatility([100, 110, 121, 133.1])).toBeCloseTo(0, 10);
+    expect(annualizedVolatility([100, 110])).toBeNull();
+  });
+});
+
+describe("maxDrawdown", () => {
+  it("measures the deepest fall from a running high, not from the start", () => {
+    expect(maxDrawdown([100, 150, 120, 160, 100, 140])).toBeCloseTo(100 / 160 - 1, 10);
+    expect(maxDrawdown([100, 110, 120])).toBe(0);
   });
 });

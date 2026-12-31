@@ -1,4 +1,3 @@
-/** Small ghost icon-button base shared by the panel chrome. Append a hover
- *  text color per action (e.g. hover:text-[var(--text)] / [var(--neg)]). */
-export const ghostBtn =
-  "rounded px-1.5 py-0.5 text-xs text-[var(--muted)] transition-colors hover:bg-white/5 disabled:opacity-30";
+/** A small square icon button for the panel chrome; 44px on touch screens. */
+export const iconBtn =
+  "inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel hover:text-text disabled:opacity-40";

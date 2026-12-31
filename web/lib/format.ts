@@ -15,3 +15,17 @@ export const money0 = (v: number) => v.toLocaleString(undefined, { maximumFracti
 /** Signed percentage from a ratio, two decimals (e.g. +1.25% / −0.40%). */
 export const signedPct = (v: number) =>
   `${v >= 0 ? "+" : "−"}${(Math.abs(v) * 100).toFixed(2)}%`;
+
+/** Signed basis points, whole (e.g. +60 bps / −13 bps). */
+export const signedBps = (v: number) => {
+  const r = Math.round(Math.abs(v));
+  return `${v < 0 && r > 0 ? "−" : "+"}${r} bps`;
+};
+
+/** A price per 100 face in Treasury ticks: whole points, 32nds, "+" for half a 32nd (108-05+). */
+export function ticks32(per100: number): string {
+  const halves = Math.round(per100 * 64);
+  const points = Math.floor(halves / 64);
+  const rest = halves - points * 64;
+  return `${points}-${String(Math.floor(rest / 2)).padStart(2, "0")}${rest % 2 ? "+" : ""}`;
+}

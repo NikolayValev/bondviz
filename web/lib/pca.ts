@@ -111,9 +111,16 @@ export function jacobiEigen(input: number[][]): { values: number[]; vectors: num
   return { values: pairs.map((p) => p.value), vectors: pairs.map((p) => p.vector) };
 }
 
-/** Run PCA on standardized Treasury yields. Returns the top-k components or
- *  null if there are too few usable tenors/rows. */
-export function pca(rows: YieldRow[], k: number): PcaResult | null {
+/**
+ * What to decompose. "changes" (the usual choice for risk work) takes daily moves in bps and
+ * their covariance, so a loading is the move in each tenor on a one-standard-deviation day of
+ * that factor. "levels" takes standardized yield levels, as the Python reference does; levels
+ * trend, so how much each factor explains depends heavily on the window.
+ */
+export type PcaBasis = "changes" | "levels";
+
+/** Top-k principal components of Treasury yields, or null with too few usable tenors/rows. */
+export function pca(rows: YieldRow[], k: number, basis: PcaBasis = "levels"): PcaResult | null {
   // Tenors numeric in EVERY row, ordered by maturity.
   const tenors: TenorLabel[] = [];
   const bcByTenor = new Map<TenorLabel, string>();
@@ -128,20 +135,49 @@ export function pca(rows: YieldRow[], k: number): PcaResult | null {
 
   if (tenors.length < 2 || rows.length < 5) return null;
 
-  const matrix = rows.map((r) => tenors.map((t) => r[bcByTenor.get(t)!] as number));
-  const std = standardize(matrix);
-  const cov = covarianceMatrix(std);
-  const { values, vectors } = jacobiEigen(cov);
+  const levels = rows.map((r) => tenors.map((t) => r[bcByTenor.get(t)!] as number));
+  const changes = basis === "changes";
+  const data = changes ? demean(dailyChangesBps(levels)) : standardize(levels);
+  const dates = rows.slice(changes ? 1 : 0).map((r) => r.date);
+  const { values, vectors: raw } = jacobiEigen(covarianceMatrix(data));
+  const vectors = changes ? raw.map(orient) : raw;
 
   const totalVar = values.reduce((a, b) => a + Math.max(0, b), 0) || 1;
   const kk = Math.min(k, values.length);
 
   const explained = values.slice(0, kk).map((val) => Math.max(0, val) / totalVar);
-  const loadings = vectors.slice(0, kk);
-  const scores = std.map((row, ri) => ({
-    date: rows[ri].date,
-    values: loadings.map((vec) => row.reduce((acc, x, j) => acc + x * vec[j], 0)),
+  const loadings = vectors
+    .slice(0, kk)
+    .map((vec, c) => (changes ? vec.map((x) => x * Math.sqrt(Math.max(0, values[c]))) : vec));
+
+  // On changes the daily scores are noise around zero; their running total is the factor's path.
+  const running = new Array(kk).fill(0);
+  const scores = data.map((row, ri) => ({
+    date: dates[ri],
+    values: vectors.slice(0, kk).map((vec, c) => {
+      const score = row.reduce((acc, x, j) => acc + x * vec[j], 0);
+      if (!changes) return score;
+      running[c] += score;
+      return running[c];
+    }),
   }));
 
   return { tenors, explained, loadings, scores };
+}
+
+/** Day-over-day moves of each column, percent → bps. */
+function dailyChangesBps(levels: number[][]): number[][] {
+  return levels.slice(1).map((row, i) => row.map((v, j) => (v - levels[i][j]) * 100));
+}
+
+function demean(m: number[][]): number[][] {
+  const means = m[0].map((_, j) => m.reduce((a, row) => a + row[j], 0) / m.length);
+  return m.map((row) => row.map((v, j) => v - means[j]));
+}
+
+/** An eigenvector's sign is arbitrary. Fix it so the charts read the same way every day: a level
+ *  factor is positive (yields up), and any other factor is positive at the long end (steeper). */
+function orient(vec: number[], k: number): number[] {
+  const reference = k === 0 ? vec.reduce((a, b) => a + b, 0) : vec[vec.length - 1] - vec[0] * (k === 1 ? 1 : 0);
+  return reference < 0 ? vec.map((x) => -x) : vec;
 }

@@ -1,153 +1,104 @@
-# BondViz — Design System: state, tokens, and a swap-in playbook
+# BondViz: design system
 
-> You said you're building a design system to drop into this app. This doc is the map of what's
-> here today, every place a color/spacing/font decision is made, and the concrete steps (and
-> blockers) to replace it. Last reviewed: 2026-06-28.
+What the app looks like, where each decision lives, and the rules that keep pages consistent. See it
+rendered at [`/styleguide`](https://bondviz.nikolayvalev.com/styleguide). Last reviewed 2026-12-31.
 
-## Current system in one paragraph
+## The idea
 
-The look is a **dark "quant terminal"**: near-black layered background with radial glows and a
-faint engineering grid, IBM Plex Sans/Mono, a single green accent (`#00d68f`), and a handful of
-flat panels with a left accent border. There is **no component library** (no shadcn, no Radix) —
-just CSS variables + Tailwind v4 utilities + four hand-written primitives. It's small and clean,
-which makes it easy to restyle, but the tokens are **partial**: colors are centralized, while
-chart series colors, spacing, radii, and fonts are partly hardcoded.
+BondViz should read like a well-made research note: a finding, the chart that shows it, the source.
+Two readers matter equally. A recruiter should understand each page in a few seconds; someone who
+works in rates should find the conventions right and the detail one step away.
 
-## Where every design decision lives
+- **The title is the finding.** A figure's heading is computed from its data ("The curve is not
+  inverted: ten-year yields are 60 bps above three-month bills"). The subtitle says what is plotted,
+  in what units, for when.
+- **Plain words first, the trade's term second.** "If the curve stays exactly where it is", then
+  "carry and roll-down". No superlatives, no describing the site as impressive.
+- **Quiet layout.** One column of figures separated by a rule. No cards around content, glows,
+  gradients, badges or decorative icons. A tinted panel means "controls".
+- **Color carries meaning.** Blue is interactive and the main series; orange is what changed; gray is
+  the "before"; green and red only ever mean gain and loss.
 
-| Concern | Source of truth | Notes |
-| --- | --- | --- |
-| **Color tokens** | `web/app/globals.css` `:root` | `--bg`, `--panel`, `--accent`, `--pos/neg/warn`, `--text/muted/faint`, `--grid`, etc. The real palette. |
-| **Fonts** | `web/app/layout.tsx` | `IBM_Plex_Sans` + `IBM_Plex_Mono` via `next/font/google`, exposed as `--font-plex-sans/mono`, aliased to `--font-sans/mono` in globals.css. |
-| **Background / grid / scrollbars / focus / animations** | `web/app/globals.css` | `.gridlines::before`, `body` radial gradients, `.rise`/`.menu-drop` keyframes, `::selection`, reduced-motion. |
-| **Radius** | `--radius: 14px` in globals.css **and** ad-hoc `rounded-lg`/`rounded-full` in components | Not fully tokenized. |
-| **UI primitives** | `web/components/ui/` | `Card`, `Metric`, `Segmented`, `Skeleton`, `ScrollRegion`, `CopyLinkButton`, `ExportButtons`. |
-| **Chart styling** | `web/components/charts/*` | Axes/grid use `var(--*)`; **series colors are hardcoded hex** (the main gap). |
-| **Tailwind** | `@import "tailwindcss"` in globals.css; `postcss.config.mjs` | Tailwind **v4**, no `tailwind.config.js`. CSS vars are **not** registered as Tailwind theme tokens. |
+## Where decisions live
 
-### The token palette (today)
-
-```
-Surfaces : --bg #070a10  --bg-2 #0a0e16  --panel #111620  --panel-2 #0d121b
-Borders  : --panel-border rgba(255,255,255,.08)  --panel-border-strong rgba(255,255,255,.16)
-Type     : --text #e8ecf2  --muted #8b95a7  --faint #778193  (faint raised from #5b6577 for ≥4.5:1 contrast, 2026-10-16)
-Brand    : --accent #00d68f  --accent-dim rgba(0,214,143,.14)
-Semantic : --pos #2fd98a  --neg #ff6b81  --warn #f2b65a
-Chart    : --grid rgba(255,255,255,.07)
-Shape    : --radius 14px
-```
-
-### UI primitives (the whole kit)
-
-- **`Card`** — panel with left accent border (`border-l-[3px] border-l-[var(--accent)]`).
-- **`Metric`** — labelled stat with `tone` (`accent|pos|neg|neutral`) and `size` (`md|lg`). The
-  workhorse for KPIs.
-- **`Segmented`** — pill segmented control, single- or multi-select; used for every toggle
-  (frequency, horizon, lookback, shift magnitudes, active ticker). `variant="chips"` drops the
-  shared pill track so long option lists (the eight curve shocks) wrap cleanly.
-- **`Skeleton`** — loading placeholder; size it like the content it replaces (no layout shift).
-- **`ScrollRegion`** — labelled, focusable horizontal scroller for wide tables (keyboard access).
-- **`CopyLinkButton`** — copies the current view's URL (inputs included) with live feedback.
-- **`ExportButtons`** — small "CSV" / "PNG" download pills (each shown only when it has a source).
-  Charts render them in the legend row when given `exportTitle`; tables place them by the heading.
-  The PNG resolves color tokens and adds the title, legend and a source line on the panel color.
-
-**Chart readouts.** Hovering, dragging (touch) or arrow-keying a shared chart shows a dashed
-crosshair, a dot on each series and a small `--panel-2` value box that flips sides past the
-middle; bar charts highlight the category band and add a total for stacked bars; the heatmap
-outlines the cell (date × tenor); the pricing charts keep their readout in the legend row. Values use the
-chart's units at a precision that suits the data (0 decimals for bps).
-
-**Maturity axes** use `xScale="sqrt"` (ticks 0, 1, 2, 5, 10, 20, 30; the axis title adds "√ scale"),
-so the 1M–2Y tenors aren't crushed into the first few percent of the width. **Bar labels** thin out
-to every nth category when the bands are narrower than a label (phones), and the readout still
-gives every bar.
-
-Feature components outside `ui/`: `KeyRateRisk`, `CommandPalette`, `LazyMount` (mounts heavy
-below-the-fold charts on approach). Everything else is inline Tailwind utilities.
-
-### CSS cascade rule (important)
-
-Tailwind v4 utilities live in `@layer utilities`. **Any rule in `globals.css` outside a layer beats
-every utility, whatever its specificity.** That silently broke link colors, `outline-none`, and
-eyebrow color/size overrides until 2026-10-16. Element resets and base type go in `@layer base`,
-reusable classes like `.eyebrow` in `@layer components`; leave rules unlayered only when nothing
-should ever override them.
-
-## The two things that will fight your design-system swap
-
-### 1. Hardcoded chart series colors (highest-friction)
-
-Axis lines, gridlines, and fills already use CSS vars, but **line/series colors are raw hex**
-sprinkled across charts and clients (20 occurrences in 8 files). A token/theme change will **not**
-reach them. Inventory:
-
-| File | Hardcoded colors |
+| Concern | Source of truth |
 | --- | --- |
-| `app/yield-curve/YieldCurveClient.tsx` | compare palette `#5b8def #f5a623 #e5484d #9b59b6`, series `#00d68f #5b8def #f5a623` |
-| `app/pca/PcaClient.tsx` | `COMPONENT_COLORS = ["#00d68f","#5b8def","#f5a623"]` |
-| `app/carry/CarryClient.tsx`, `app/stocks/StocksClient.tsx` | `#5b8def`, `#00d68f` |
-| `components/charts/SpreadHistoryChart.tsx` | `#5b8def` (2s10s line) |
-| `components/charts/Heatmap.tsx` | `STOPS` ramp `[13,27,42]→[27,94,110]→[0,214,143]` (RGB triples) |
+| Color, fonts, base type, tables, chart box | `web/app/globals.css` (every color is `light-dark(light, dark)`) |
+| Tailwind names (`bg-panel`, `text-muted`, `border-line`…) | the `@theme inline` block in the same file |
+| Chart colors | `web/lib/chartColors.ts` (`SERIES`, `PRIMARY`, `CHANGED`, `REFERENCE`, `heatColor`) |
+| Theme choice | `web/lib/theme.ts`, `components/ThemeToggle.tsx` |
+| Buttons | `components/ui/button.ts` (`button("primary" \| "secondary" \| "quiet" \| "inline")`, `iconButton`) |
+| Font | Public Sans via `next/font` in `app/layout.tsx`, exposed as `--font-public-sans` |
+| Icons | `app/icon.svg`, `app/apple-icon.png`, `app/favicon.ico` (the logo mark on accent blue) |
+| Link preview | `app/opengraph-image.tsx`, with literal colors from `lib/brand.ts` (a test catches drift) |
 
-**Fix shape (do this before restyling):** create `web/lib/chartColors.ts` exporting a named
-palette (`SERIES = ["var(--series-1)", …]`, `ACCENT`, `COMPARE`, plus the heatmap ramp) sourced
-from CSS vars, add `--series-1..6` (and ramp stops) to `:root`, and replace every literal. Then a
-theme swap is a token edit. Tracked as **FEAT-2 / BUG-7** in the backlog.
+### Tokens
 
-### 2. Tailwind v4 vars aren't theme tokens
+| Group | Tokens |
+| --- | --- |
+| Surfaces | `--bg` page · `--panel` tinted block for controls · `--raised` menus, readouts, inputs |
+| Lines | `--line` hairline · `--line-strong` rule above a figure · `--control` input and button edges (3:1) · `--grid` |
+| Type | `--text` · `--muted` · `--faint` (all 4.5:1 or better on `--bg` and `--panel`) |
+| Meaning | `--accent`, `--accent-tint`, `--on-accent` · `--pos` · `--neg` · `--warn` |
+| Charts | `--series-1…6` in fixed order · `--series-ref` · `--heat-low/mid/high` |
 
-Because the CSS vars aren't registered with Tailwind's `@theme`, components must write
-`bg-[var(--panel)]`, `text-[var(--muted)]`, `border-[var(--panel-border)]` everywhere (verbose,
-easy to typo, invisible to tooling). Mapping them once:
+### Light and dark
 
-```css
-/* globals.css */
-@import "tailwindcss";
-@theme {
-  --color-bg: var(--bg);
-  --color-panel: var(--panel);
-  --color-accent: var(--accent);
-  --color-muted: var(--muted);
-  /* … */
-}
-```
+The page follows the system. The button in the nav overrides it by setting `data-theme` on `<html>`
+(stored as `bondviz-theme`); choosing the system's own theme again drops the override. A small script
+in `<head>` applies a stored choice before first paint. Both icons are in the HTML and CSS shows the
+right one, so the server never guesses. Dark is its own set of values, not an inversion.
 
-…lets agents write `bg-panel text-muted border-accent` and makes the whole surface restyle from
-the token block. Tracked as **FEAT-3**.
+## Primitives (`components/ui/`)
 
-## Playbook: drop in a new design system
+- **`PageHeader`**: page name, what it's for in plain words, a link to the method, page actions.
+- **`Figure`**: the unit every page is made of: finding, subtitle, optional controls, content.
+- **`Stats` / `Stat`**: a row of headline numbers with a line of context each.
+- **`Segmented`**: pick one of a few options (a radio group). **`MultiSelect`**: pick several (checkboxes).
+- **`NumberField`, `RangeField`, `SelectField`** (`fields.tsx`): labelled inputs. A number field takes
+  a range and a suffix, says what's allowed when a value is out of range, and returns to the last
+  good value on blur.
+- **`ScrollRegion`**: labelled, keyboard-focusable sideways scroll for wide tables.
+- **`Skeleton`**: a placeholder the size of what replaces it. **`LoadError`**: what failed, and Try again.
+- **`CopyLinkButton`**, **`ExportButtons`**: share the view; download CSV / PNG.
 
-Ordered so each step is independently shippable and low-risk.
+Tables use the `.data-table` class: names left, numbers right, tabular figures.
 
-1. **Land the token plumbing first** (FEAT-2 + FEAT-3 above): chart-color module + Tailwind
-   `@theme` mapping, with **no visual change** (map new tokens to the current hex). This is the
-   enabling refactor — after it, restyling is editing one block.
-2. **Swap the palette** in `:root` (and `@theme`). The background treatment (`body`/`.gridlines`)
-   is separate CSS — restyle it there.
-3. **Swap fonts** in `layout.tsx` (`next/font/google` or `next/font/local`) + the `--font-*`
-   aliases. Keep `tabnum`/monospace for numerics — it's load-bearing for the "terminal" feel.
-4. **Restyle the primitives** (`ui/Card|Metric|Segmented|Skeleton`) — this propagates to every
-   page because they're reused everywhere.
-5. **Sweep the charts** for spacing/stroke widths/radii once series colors are tokenized.
-6. **Verify**: `npm run build` + `npx eslint .` + a manual pass of all 8 routes (light/dark if you
-   add theming). Add visual coverage if desired (see FEAT-9, Playwright/Storybook).
+## Charts (`components/charts/`)
 
-### If the design system is an external package
+`LineChart`, `CategoryBarChart`, `Heatmap` and `SpreadHistoryChart` share `parts.tsx` (axes, legend,
+footer), `useCrosshair` and `ChartReadout`.
 
-- **shadcn/ui** is the path of least resistance on this stack (Next 16 + Tailwind v4 + React 19);
-  there's a `vercel:shadcn` skill available. It would replace `ui/*` and add Radix primitives.
-  Decision needed: adopt shadcn vs. keep the hand-rolled kit (it's currently dependency-free,
-  which is itself a selling point for a portfolio piece). Tracked as **FEAT-10**.
-- Keep charts hand-rolled regardless — they are the explicit "front-end skill" signal of this
-  project (see the Vercel front-end spec). A component library should style *around* them.
+- Lines are 2px, bars at most 24px wide with a rounded data end and a square baseline, gridlines are
+  solid hairlines. Dashes are only for estimates and what-ifs.
+- One y axis, always. Two measures get two charts.
+- Series colors are used in order and stay with their entity: a ticker keeps its color when the
+  ranking changes. The order was checked for color-vision separation against both backgrounds; if you
+  change a value, check it again.
+- A legend for two or more series. Text stays in text colors; the mark beside it carries the color.
+- Maturity axes use a square-root scale, so 1M to 2Y isn't squeezed into the first few percent.
+- Hover, drag or arrow keys read values; the reading is announced through a live region.
+- The box a chart measures itself in has `chart-plot` (`contain: inline-size`), so a fixed-width SVG
+  can't hold its column open.
+- PNG export copies the SVG, resolves the tokens for the current theme, and adds title, legend and
+  source. Text in it uses system fonts, because an SVG drawn as an image can't load web fonts.
 
-## Gaps worth knowing
+## Rules
 
-- **No theming infrastructure** (single hardcoded dark `:root`; no light mode, no
-  `prefers-color-scheme`, no theme toggle). Add only if the new system needs it (FEAT-11).
-- **No spacing/typography scale tokens** — spacing is Tailwind defaults inline; type sizes are
-  ad-hoc (`text-2xl`, `text-5xl`). Fine, but not centrally tunable.
-- ~~**`Kpi` vs `Metric` overlap**~~ — resolved: `Kpi` removed, `Metric` is the one label/value primitive (BUG-11).
-- **No component catalog** — there's no Storybook/preview page to see primitives in isolation;
-  agents must read source. A `/styleguide` route would speed design iteration (FEAT-9).
+- No raw hex outside `globals.css` and `lib/brand.ts` / `icon.svg`.
+- Tailwind v4 utilities live in a layer, and **any unlayered rule in `globals.css` beats all of them**.
+  Element styles go in `@layer base`, classes in `@layer components`.
+- Grids need `grid-cols-1` as a base and `minmax(0, …)` tracks; an implicit column or a bare `fr`
+  can't shrink below its content and pushes phones sideways.
+- Controls are 36px tall, 44px on touch; inputs are 16px on touch so iOS doesn't zoom.
+- Nothing scrolls sideways from 320px up. Wide tables go in a `ScrollRegion`.
+- Color never carries meaning alone: gains and losses have a sign, series have a label.
+- List transition properties; never `transition-all`. Reduced motion turns CSS motion off globally.
+
+The browser tests check axe-core and sideways scrolling on every page at two widths, and contrast in
+both themes. `lib/chartColors.test.ts`, `brand.test.ts` and `theme.test.ts` cover the rest.
+
+## The assistant's widgets
+
+Generated widgets come from `@nikolayvalev/command-panel`, which has its own tokens (`--vde-*`).
+`globals.css` maps them onto the tokens above, so widgets follow the theme.

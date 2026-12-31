@@ -1,17 +1,19 @@
 import { pageMetadata } from "@/lib/site";
 
-// The one list of tools in the app. Nav, Home, the sitemap and per-page metadata all read it,
-// so adding a page is one entry here (plus the route itself).
+// The one list of tools in the app. Nav, Home, the search palette, the sitemap and per-page
+// metadata all read it, so adding a page is one entry here (plus the route itself).
 
-export type ToolGroup = "Rates" | "Risk" | "Markets & AI";
+export type ToolGroup = "Rates" | "Risk" | "More";
 
 export interface Tool {
   href: string;
-  /** Short label for the nav pill. */
+  /** Short label for the nav. */
   nav: string;
-  /** Full name, used for Home cards and the page <title>. */
+  /** Full name: the page's <h1> and <title>. */
   title: string;
-  /** One sentence: Home card blurb and the page's meta description. */
+  /** The question the page answers, shown on Home. */
+  question: string;
+  /** One or two sentences: the page's meta description and the fallback blurb on Home. */
   description: string;
   group: ToolGroup;
 }
@@ -19,73 +21,86 @@ export interface Tool {
 export const TOOLS: Tool[] = [
   {
     href: "/yield-curve",
-    nav: "Yield Curve",
-    title: "Yield Curve Explorer",
-    description: "The live Treasury curve, a curve-shock scenario builder, shifts versus the past year, key spreads, a heatmap and a bootstrapped zero/forward curve.",
+    nav: "Yield curve",
+    title: "Yield curve",
+    question: "How has the curve moved?",
+    description: "Today’s Treasury curve against any date in the past two years, what a parallel, twist or butterfly shock would do, and the zero and forward rates behind it.",
     group: "Rates",
   },
   {
     href: "/carry",
     nav: "Carry",
-    title: "Carry & Roll-Down",
-    description: "Horizon carry, roll-down and the breakeven sell-off cushion for every tenor on the curve.",
+    title: "Carry and roll-down",
+    question: "What does each maturity earn if rates don’t move?",
+    description: "Carry, roll-down and repo financing for every Treasury maturity, with the breakeven yield rise and breakeven repo rate.",
     group: "Rates",
   },
   {
     href: "/signal",
-    nav: "Signal",
-    title: "Inversion & Recession Signal",
-    description: "Every daily 10y–3m and 2s10s spread since 1990 against NBER recessions, each inversion and the lead time to the recession that followed, and where today sits (z-score, percentile).",
+    nav: "Recession signal",
+    title: "Recession signal",
+    question: "Is the curve warning of a recession?",
+    description: "The 3m10y and 2s10s spreads every trading day since 1990 against NBER recessions: each inversion, what followed it and how long it took.",
     group: "Rates",
   },
   {
     href: "/pca",
-    nav: "PCA",
-    title: "Yield Curve PCA",
-    description: "Principal components of daily yields: the level, slope and curvature factors that drive the curve.",
+    nav: "Curve factors",
+    title: "Curve factors",
+    question: "What drives the curve from day to day?",
+    description: "Principal component analysis of daily Treasury yield changes: how much of each day’s move is level, slope and curvature.",
     group: "Rates",
   },
   {
     href: "/pricing",
-    nav: "Pricing",
-    title: "Bond Pricing & Risk Lab",
-    description: "Price, duration, convexity, DV01, key-rate durations, rate-shock scenarios and holding-period returns, all live as you type.",
+    nav: "Bond pricing",
+    title: "Bond pricing",
+    question: "What happens to a bond when yields rise?",
+    description: "Price any fixed-coupon bond and see its duration, convexity, DV01, key-rate risk, rate scenarios and holding-period return.",
     group: "Risk",
   },
   {
     href: "/portfolio",
     nav: "Portfolio",
-    title: "Portfolio Analyzer",
-    description: "Build a book of bonds and see value-weighted duration, convexity, DV01 and key-rate risk, then stress it with a rate shift.",
+    title: "Portfolio risk",
+    question: "Where on the curve is a portfolio exposed?",
+    description: "Combine bonds into a portfolio and see its duration, DV01 and key-rate risk, then test it against a shift in yields.",
     group: "Risk",
   },
   {
     href: "/stocks",
     nav: "Stocks",
-    title: "Stocks",
-    description: "Compare up to six tickers rebased to 100, with daily price history from Polygon.io.",
-    group: "Markets & AI",
+    title: "Stock comparison",
+    question: "How have these stocks done against each other?",
+    description: "Up to six U.S. tickers rebased to 100 over the same period, with return, volatility and drawdown.",
+    group: "More",
   },
   {
     href: "/command-panel",
-    nav: "Command",
-    title: "Command Panel",
-    description: "Ask for a chart in plain English and an LLM builds a live widget over the app's curve metrics.",
-    group: "Markets & AI",
+    nav: "Assistant",
+    title: "Chart assistant",
+    question: "Can I just ask for a chart?",
+    description: "Describe a chart in plain English; a language model builds it from this site’s live data, and you can pin it to a dashboard.",
+    group: "More",
   },
 ];
 
-export const TOOL_GROUPS: ToolGroup[] = ["Rates", "Risk", "Markets & AI"];
+export const TOOL_GROUPS: ToolGroup[] = ["Rates", "Risk", "More"];
 
-/** Nav menu: every tool, then the methodology page. */
+/** Nav menu: every tool, then the methods page. */
 export const NAV_LINKS: { href: string; label: string }[] = [
   ...TOOLS.map((t) => ({ href: t.href, label: t.nav })),
-  { href: "/about", label: "About" },
+  { href: "/about", label: "Methods" },
 ];
+
+export function toolByHref(href: string): Tool {
+  const tool = TOOLS.find((t) => t.href === href);
+  if (!tool) throw new Error(`No tool registered for ${href}`);
+  return tool;
+}
 
 /** Next.js `metadata` for a tool's page wrapper (title, description, canonical, previews). */
 export function toolMetadata(href: string) {
-  const tool = TOOLS.find((t) => t.href === href);
-  if (!tool) throw new Error(`No tool registered for ${href}`);
+  const tool = toolByHref(href);
   return pageMetadata({ title: tool.title, description: tool.description, path: tool.href });
 }

@@ -13,6 +13,10 @@ import {
 import { loadMessages, saveMessages } from "./chatStorage";
 import type { ImproveRequest } from "./types";
 import { useAiStatus } from "./aiStatus";
+import { button } from "@/components/ui/button";
+import { INPUT } from "@/components/ui/fields";
+import { Icon } from "./Icon";
+import { iconBtn } from "./panelChrome";
 
 // One conversation's chat UI: messages, widget proposals, composer. Mounted
 // with key=conversation id (see ChatPanel) so switching conversations swaps
@@ -21,10 +25,10 @@ import { useAiStatus } from "./aiStatus";
 // Starter prompts for an empty conversation: one per registered data source, so a first-time
 // visitor sees what the panel can do and gets a working widget in one click.
 const SUGGESTIONS = [
-  "Chart today's Treasury yield curve",
+  "Chart today’s Treasury yield curve",
   "Show the 2s10s spread over the last two years",
-  "Compare carry and roll-down across tenors",
-  "Plot the bootstrapped zero curve",
+  "Compare carry and roll-down by maturity",
+  "Plot the zero-coupon curve",
 ];
 
 function toProposal(id: string, input: unknown): WidgetProposal {
@@ -98,24 +102,21 @@ export function ChatSession({
     <>
       <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
         {messages.length === 0 && aiOff && (
-          <p role="status" className="m-auto max-w-sm text-center text-sm text-[var(--muted)]">
-            The AI demo isn&apos;t switched on for this deployment. Every other page works without it.
+          <p role="status" className="m-auto max-w-xs text-center text-muted">
+            The assistant isn’t switched on for this copy of the site. Every other page works without it.
           </p>
         )}
         {messages.length === 0 && !aiOff && (
           <div className="m-auto flex max-w-sm flex-col items-center gap-3 text-center">
-            <p className="text-sm text-[var(--faint)]">
-              Ask for a chart or a stat in plain English, or start with one of these. Each
-              conversation keeps its own history.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
+            <p className="text-muted">Ask for a chart in your own words, or start with one of these.</p>
+            <div className="flex flex-col items-stretch gap-2">
               {SUGGESTIONS.map((text) => (
                 <button
                   key={text}
                   type="button"
                   disabled={busy}
                   onClick={() => sendMessage({ text })}
-                  className="rounded-full border border-[var(--panel-border-strong)] px-3 py-1.5 text-xs text-[var(--muted)] transition-colors hover:bg-[var(--accent-dim)] hover:text-[var(--text)] disabled:opacity-40"
+                  className={button("secondary", "h-auto! min-h-9 py-2 whitespace-normal! pointer-coarse:min-h-11")}
                 >
                   {text}
                 </button>
@@ -129,12 +130,12 @@ export function ChatSession({
               return message.role === "user" ? (
                 <p
                   key={`${message.id}-${i}`}
-                  className="ml-8 self-end whitespace-pre-wrap break-words rounded-lg bg-[var(--accent-dim)] px-3 py-2 text-sm text-[var(--text)]"
+                  className="ml-8 self-end whitespace-pre-wrap break-words rounded-lg bg-accent-tint px-3 py-2 text-sm"
                 >
                   {part.text}
                 </p>
               ) : (
-                <p key={`${message.id}-${i}`} className="mr-4 whitespace-pre-wrap text-sm text-[var(--muted)]">
+                <p key={`${message.id}-${i}`} className="mr-4 whitespace-pre-wrap break-words text-sm">
                   {part.text}
                 </p>
               );
@@ -158,27 +159,28 @@ export function ChatSession({
             return null;
           }),
         )}
-        {busy && <p className="text-xs text-[var(--faint)]">Thinking…</p>}
+        {busy && (
+          <p role="status" className="text-sm text-muted">
+            Building your chart…
+          </p>
+        )}
         {error && (
-          <p role="alert" className="text-sm text-[var(--neg)]">
+          <p role="alert" className="text-sm text-neg">
             {error.message}
           </p>
         )}
       </div>
 
       {attached && (
-        <div className="mt-2 flex items-center gap-2 rounded border border-[var(--panel-border-strong)] bg-[var(--accent-dim)] px-2 py-1 text-xs text-[var(--text)]">
-          <span aria-hidden="true" className="text-[var(--accent)]">
-            ✦
-          </span>
+        <div className="mt-2 flex items-center gap-2 rounded-md bg-accent-tint py-1 pr-1 pl-3 text-sm">
           <span className="min-w-0 flex-1 truncate">Improving: {attached.title}</span>
           <button
             type="button"
             aria-label="Detach widget"
             onClick={() => setAttached(null)}
-            className="text-[var(--muted)] transition-colors hover:text-[var(--text)]"
+            className={iconBtn}
           >
-            ✕
+            <Icon name="remove" />
           </button>
         </div>
       )}
@@ -189,15 +191,14 @@ export function ChatSession({
           aria-label="Message"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={aiOff ? "AI demo unavailable here" : "Ask for a chart or a stat…"}
+          placeholder={aiOff ? "Not available here" : "Ask for a chart…"}
           disabled={busy || aiOff}
-          className="min-w-0 flex-1 rounded-lg border border-[var(--panel-border-strong)] bg-[var(--bg-2)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--faint)]"
-          style={{ fontFamily: "var(--font-sans)" }}
+          className={`${INPUT} flex-1`}
         />
         <button
           type="submit"
           disabled={busy || aiOff || input.trim() === ""}
-          className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--on-accent)] transition-opacity disabled:opacity-40"
+          className={button("primary")}
         >
           Send
         </button>

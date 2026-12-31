@@ -1,155 +1,174 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Card } from "@/components/ui/Card";
-import { Metric } from "@/components/ui/Metric";
+import { useMemo } from "react";
+import { Figure } from "@/components/ui/Figure";
+import { LoadError } from "@/components/ui/LoadError";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LineChart, Series } from "@/components/charts/LineChart";
-import { pca } from "@/lib/pca";
-import { TENOR_YEARS } from "@/lib/finance";
-import { SERIES } from "@/lib/chartColors";
-import { YieldRow } from "@/lib/types";
-import { iso } from "@/lib/format";
+import { useTreasuryRows } from "@/components/useTreasuryRows";
 import { useUrlState } from "@/components/useUrlState";
+import { SERIES } from "@/lib/chartColors";
+import { dayLabel, shiftMonths } from "@/lib/dates";
+import { TENOR_YEARS } from "@/lib/finance";
+import { pca, type PcaBasis } from "@/lib/pca";
+import { TREASURY_SOURCE } from "@/lib/sources";
+import type { YieldRow } from "@/lib/types";
 import { oneOf, type Schema } from "@/lib/urlState";
 
-const COMPONENT_COLORS = [SERIES[0], SERIES[1], SERIES[2]];
-
 const LOOKBACKS = [
-  { label: "1Y", value: 1 },
-  { label: "2Y", value: 2 },
-  { label: "5Y", value: 5 },
+  { label: "1 year", value: "1Y", months: 12, days: 380 },
+  { label: "2 years", value: "2Y", months: 24, days: 745 },
+  { label: "5 years", value: "5Y", months: 60, days: 1840 },
 ];
-const URL_DEFAULTS = { lookback: "2Y" };
-const URL_SCHEMA: Schema<typeof URL_DEFAULTS> = { lookback: oneOf(LOOKBACKS.map((l) => l.label)) };
+const BASES: { label: string; value: PcaBasis }[] = [
+  { label: "Daily changes", value: "changes" },
+  { label: "Yield levels", value: "levels" },
+];
+/** What the first three factors usually look like on a Treasury curve. */
+const FACTORS = [
+  { name: "Level", text: "Every yield moves the same way. The biggest risk in almost any bond portfolio." },
+  { name: "Slope", text: "Short and long yields move apart or together: the curve steepens or flattens." },
+  { name: "Curvature", text: "The middle of the curve moves against both ends." },
+];
+
+const URL_DEFAULTS = { lookback: "1Y", basis: "changes" as PcaBasis };
+const URL_SCHEMA: Schema<typeof URL_DEFAULTS> = {
+  lookback: oneOf(LOOKBACKS.map((l) => l.value)),
+  basis: oneOf<PcaBasis>(["changes", "levels"]),
+};
+
+const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
 export function PcaClient() {
-  const [url, setUrl] = useUrlState(URL_SCHEMA, URL_DEFAULTS);
-  const years = LOOKBACKS.find((l) => l.label === url.lookback)?.value ?? 2;
-  const setYears = (v: number) => setUrl({ lookback: LOOKBACKS.find((l) => l.value === v)?.label ?? "2Y" });
-  // Track which lookback each result/error belongs to so switching windows shows
-  // the loading state again (derived, rather than synchronously resetting state
-  // inside the effect) and stale in-flight responses are ignored.
-  const [loaded, setLoaded] = useState<{ years: number; rows: YieldRow[] } | null>(null);
-  const [erroredYears, setErroredYears] = useState<number | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const end = new Date();
-    const start = new Date();
-    start.setFullYear(start.getFullYear() - years);
-    start.setDate(start.getDate() - 14);
-    fetch(`/api/treasury/range?start=${iso(start)}&end=${iso(end)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (!cancelled) setLoaded({ years, rows: d.rows ?? [] });
-      })
-      .catch(() => {
-        if (!cancelled) setErroredYears(years);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [years]);
-
-  const rows = loaded?.years === years ? loaded.rows : null;
-  const error = erroredYears === years;
-
-  const result = useMemo(() => (rows ? pca(rows, 3) : null), [rows]);
-
-  const charts = useMemo(() => {
-    if (!result) return null;
-    const loadingSeries: Series[] = result.loadings.map((vec, c) => ({
-      id: `pc${c + 1}`,
-      label: `PC${c + 1} · ${(result.explained[c] * 100).toFixed(1)}%`,
-      color: COMPONENT_COLORS[c % COMPONENT_COLORS.length],
-      points: result.tenors.map((t, j) => [TENOR_YEARS[t], vec[j]] as [number, number]),
-    }));
-    const scoreSeries: Series[] = result.loadings.map((_, c) => ({
-      id: `pc${c + 1}-score`,
-      label: `PC${c + 1}`,
-      color: COMPONENT_COLORS[c % COMPONENT_COLORS.length],
-      points: result.scores.map((s) => [new Date(s.date).getTime(), s.values[c]] as [number, number]),
-    }));
-    return { loadingSeries, scoreSeries };
-  }, [result]);
+  const [url, setUrl, shareUrl] = useUrlState(URL_SCHEMA, URL_DEFAULTS);
+  const lookback = LOOKBACKS.find((l) => l.value === url.lookback) ?? LOOKBACKS[0];
+  const { rows: loaded, error, retry } = useTreasuryRows(lookback.days);
+  // The feed is asked for a few days more than the period, counted back from today; the period
+  // itself runs back from the latest curve.
+  const rows = useMemo(() => {
+    const last = loaded?.at(-1);
+    return loaded && last ? loaded.filter((r) => r.date >= shiftMonths(last.date, -lookback.months)) : loaded;
+  }, [loaded, lookback.months]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl">Yield Curve PCA</h1>
-        <Segmented
-          ariaLabel="Lookback window"
-          options={LOOKBACKS}
-          value={years}
-          onChange={(v) => setYears(v as number)}
-        />
-      </div>
-      <p className="text-[var(--muted)]">
-        Principal-component analysis of standardized daily Treasury yields. The first three
-        components typically map to the level, slope, and curvature of the curve.
-      </p>
+    <div className="space-y-14">
+      <PageHeader title="Curve factors" method="pca" actions={<CopyLinkButton getUrl={shareUrl} />}>
+        A dozen Treasury yields move every day, but not independently. Principal component analysis (PCA) finds the few patterns that explain most of the
+        movement.
+      </PageHeader>
 
-      {error && <p className="text-[var(--muted)]">Treasury data is unavailable right now.</p>}
-      {!error && !rows && (
-        // Sized like the loaded cards (variance, loadings, scores) so the footer doesn't jump.
-        <div role="status" aria-label="Loading Treasury data" className="space-y-6">
-          <Skeleton className="h-48" />
-          <Skeleton className="h-96" />
-          <Skeleton className="h-96" />
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+        <Segmented label="Period" options={LOOKBACKS} value={url.lookback} onChange={(v) => setUrl({ lookback: v })} />
+        <Segmented label="Analyze" options={BASES} value={url.basis} onChange={(v) => setUrl({ basis: v })} />
+      </div>
+
+      {error ? (
+        <LoadError what="Treasury yields" onRetry={retry} />
+      ) : rows ? (
+        <Loaded rows={rows} basis={url.basis} />
+      ) : (
+        <div role="status" aria-label="Loading Treasury yields" className="space-y-14">
+          <Skeleton className="h-56" />
+          <Skeleton className="h-[28rem]" />
+          <Skeleton className="h-[28rem]" />
         </div>
       )}
-      {!error && rows && !result && (
-        <p className="text-[var(--muted)]">Not enough complete data in this window to run PCA.</p>
-      )}
-
-      {result && charts && (
-        <>
-          <Card>
-            <h2 className="mb-3 text-lg">Explained variance</h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {result.explained.map((e, c) => (
-                <Metric key={c} label={`PC${c + 1}`} value={`${(e * 100).toFixed(1)}%`} tone="accent" />
-              ))}
-            </div>
-            <p className="mt-3 text-sm text-[var(--muted)]">
-              Top {result.explained.length} components explain{" "}
-              {(result.explained.reduce((a, b) => a + b, 0) * 100).toFixed(1)}% of the standardized
-              yield variance.
-            </p>
-          </Card>
-
-          <Card>
-            <h2 className="mb-2 text-lg">Factor loadings</h2>
-            <LineChart
-              ariaLabel="PCA factor loadings by maturity"
-              exportTitle="PCA factor loadings"
-              series={charts.loadingSeries}
-              xLabel="Maturity (years)"
-              xScale="sqrt"
-              yLabel="Loading"
-              zeroBaseline
-            />
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              A roughly flat PC1 is a level shift; a monotonic PC2 is slope; a U-shaped PC3 is
-              curvature.
-            </p>
-          </Card>
-
-          <Card>
-            <h2 className="mb-2 text-lg">Factor scores over time</h2>
-            <LineChart
-              ariaLabel="PCA factor scores over time"
-              exportTitle="PCA factor scores"
-              series={charts.scoreSeries}
-              xType="time"
-              xLabel="Date"
-              yLabel="Score"
-              zeroBaseline
-            />
-          </Card>
-        </>
-      )}
     </div>
+  );
+}
+
+function Loaded({ rows, basis }: { rows: YieldRow[]; basis: PcaBasis }) {
+  const result = useMemo(() => pca(rows, 3, basis), [rows, basis]);
+  const charts = useMemo(() => {
+    if (!result) return null;
+    const names = result.loadings.map((_, c) => FACTORS[c]?.name ?? `Factor ${c + 1}`);
+    const loadings: Series[] = result.loadings.map((vec, c) => ({
+      id: `f${c}`,
+      label: names[c],
+      color: SERIES[c],
+      points: result.tenors.map((t, j) => [TENOR_YEARS[t], vec[j]]),
+      dots: true,
+    }));
+    const scores: Series[] = result.loadings.map((_, c) => ({
+      id: `s${c}`,
+      label: names[c],
+      color: SERIES[c],
+      points: result.scores.map((s) => [Date.parse(s.date), s.values[c]]),
+    }));
+    return { loadings, scores };
+  }, [result]);
+
+  if (!result || !charts) return <p className="text-muted">There isn’t enough complete data in this period to run the analysis. Try a longer one.</p>;
+
+  const changes = basis === "changes";
+  const top3 = result.explained.reduce((a, b) => a + b, 0);
+  const span = `${dayLabel(rows[0].date)} to ${dayLabel(rows[rows.length - 1].date)}`;
+  const levelAt = (tenor: string) => result.loadings[0][result.tenors.findIndex((t) => t === tenor)];
+
+  return (
+    <>
+      <Figure
+        title={changes ? `One factor explains ${pct(result.explained[0])} of daily moves, three explain ${pct(top3)}` : `Three factors explain ${pct(top3)} of the variation in yields`}
+        subtitle={`Share of the ${changes ? "variance in daily yield changes" : "variance in standardized yield levels"} explained by each factor, ${span}.`}
+      >
+        <ol className="grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-3">
+          {result.explained.map((e, c) => (
+            <li key={c}>
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-base">{FACTORS[c].name}</h3>
+                <span className="text-2xl font-semibold tracking-tight">{pct(e)}</span>
+              </div>
+              <div aria-hidden="true" className="mt-2 h-2 rounded-sm bg-panel">
+                <div className="h-full rounded-r-sm" style={{ width: pct(e), background: SERIES[c] }} />
+              </div>
+              <p className="mt-3 text-sm text-muted">{FACTORS[c].text}</p>
+            </li>
+          ))}
+        </ol>
+      </Figure>
+
+      <Figure
+        title={changes && Number.isFinite(levelAt("10Y")) ? `A typical level move shifts the 2Y by ${levelAt("2Y").toFixed(1)} bps and the 10Y by ${levelAt("10Y").toFixed(1)} bps` : "The shape of each factor"}
+        subtitle={
+          changes
+            ? "How far each maturity moves on a one-standard-deviation day of each factor, in basis points."
+            : "Weight of each maturity in each factor. Signs are arbitrary for levels: a factor and its mirror image mean the same thing."
+        }
+      >
+        <LineChart
+          ariaLabel={`Factor shapes by maturity${changes ? ", in basis points on a one-standard-deviation day" : ""}`}
+          exportTitle={`Curve factor shapes (${changes ? "daily changes" : "levels"})`}
+          series={charts.loadings}
+          xType="tenor"
+          yLabel={changes ? "Basis points" : "Weight"}
+          formatValue={changes ? (v) => `${v.toFixed(1).replace("-", "−")} bps` : undefined}
+          zeroBaseline
+          height={340}
+          source={TREASURY_SOURCE}
+        />
+      </Figure>
+
+      <Figure
+        title={changes ? "How each factor has built up over the period" : "Each factor over time"}
+        subtitle={
+          changes
+            ? "Running total of each factor’s daily moves, measured from their average. A rising level line means yields climbed faster than usual for this period; a rising slope line means the curve steepened."
+            : "Factor scores by day, in standardized units."
+        }
+      >
+        <LineChart
+          ariaLabel="Factor scores over time"
+          exportTitle={`Curve factor scores (${changes ? "daily changes" : "levels"})`}
+          series={charts.scores}
+          xType="time"
+          yLabel={changes ? "Cumulative score" : "Score"}
+          zeroBaseline
+          height={320}
+          source={TREASURY_SOURCE}
+        />
+      </Figure>
+    </>
   );
 }

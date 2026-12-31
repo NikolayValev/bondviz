@@ -1,47 +1,61 @@
 # BondViz
 
-**A fixed-income research terminal on live U.S. Treasury data.** Explore and decompose the yield
-curve, price and stress-test bonds and portfolios, track the inversion recession signal, or ask
-for a chart in plain English. Hand-rolled D3 charts on unit-tested bond math.
+**See what the Treasury curve is doing, and what it does to a bond.** BondViz takes the yields the
+U.S. Treasury publishes each day and works out what they mean for prices, returns and risk. The bond
+math and the charts are written from scratch in TypeScript, and tested.
 
 **Live: [bondviz.nikolayvalev.com](https://bondviz.nikolayvalev.com)** ·
-[Methodology](https://bondviz.nikolayvalev.com/about) ·
+[Methods](https://bondviz.nikolayvalev.com/about) ·
 [Design system](https://bondviz.nikolayvalev.com/styleguide)
 
 [![CI](https://github.com/NikolayValev/bondviz/actions/workflows/ci.yml/badge.svg)](https://github.com/NikolayValev/bondviz/actions/workflows/ci.yml)
 
-![Yield Curve Explorer: the live Treasury curve against 1, 3, 6 and 12 months ago, with the hover readout at 2Y](docs/img/yield-curve.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/yield-curve-dark.png">
+  <img src="docs/img/yield-curve.png" alt="The yield curve page: today's Treasury curve against a year ago, and the change at each maturity in basis points">
+</picture>
 
-## What's inside
+## What you can do with it
 
-| Tool | What it does |
+| Page | The question it answers |
 | --- | --- |
-| [**Yield Curve Explorer**](https://bondviz.nikolayvalev.com/yield-curve) | The live par curve, a **curve-shock builder** (parallel, bull/bear steepeners and flatteners, twist, butterfly) that reprices benchmark bonds, shifts versus the past year, 2s10s / 3m10y history, a date × tenor heatmap, and a bootstrapped zero and 6-month forward curve. |
-| [**Carry & Roll-Down**](https://bondviz.nikolayvalev.com/carry) | Horizon carry, roll-down and the breakeven sell-off cushion for every tenor. |
-| [**Inversion & Recession Signal**](https://bondviz.nikolayvalev.com/signal) | Every daily 10y–3m and 2s10s spread since 1990 against NBER recessions, each inversion period and its lead time to the recession that followed, and where today sits in its own history (z-score, percentile). |
-| [**Yield Curve PCA**](https://bondviz.nikolayvalev.com/pca) | Level, slope and curvature factors from a from-scratch Jacobi eigensolver. |
-| [**Bond Pricing & Risk Lab**](https://bondviz.nikolayvalev.com/pricing) | PV, duration, convexity, DV01, **key-rate durations**, yield-from-price, rate-shock scenarios and holding-period returns. |
-| [**Portfolio Analyzer**](https://bondviz.nikolayvalev.com/portfolio) | Value-weighted risk and key-rate DV01s for a book of bonds, stressed with parallel shifts. |
-| [**Stocks**](https://bondviz.nikolayvalev.com/stocks) | Up to six tickers on one chart rebased to 100 and ranked by return, plus daily bars, from Polygon.io (the key stays server-side). |
-| [**Command Panel**](https://bondviz.nikolayvalev.com/command-panel) | Ask for a chart in plain English; an LLM proposes a widget that can only read from a fixed registry of server-side metrics. |
+| [**Yield curve**](https://bondviz.nikolayvalev.com/yield-curve) | How has the curve moved? Compare today with any date in the past two years, apply a parallel, twist, butterfly or bull/bear shock and see four benchmark Treasuries reprice, and read the zero and forward rates behind the curve. |
+| [**Carry and roll-down**](https://bondviz.nikolayvalev.com/carry) | What does each maturity earn if rates don't move? Yield income, roll-down and repo cost, with the breakeven yield rise and breakeven repo rate. |
+| [**Recession signal**](https://bondviz.nikolayvalev.com/signal) | Is the curve warning of a recession? 3m10y and 2s10s every trading day since 1990 against NBER recessions, and what followed each inversion. |
+| [**Curve factors**](https://bondviz.nikolayvalev.com/pca) | What drives the curve from day to day? PCA of daily yield changes into level, slope and curvature, in basis points. |
+| [**Bond pricing**](https://bondviz.nikolayvalev.com/pricing) | What happens to a bond when yields rise? Price from yield or yield from price, duration, convexity, DV01, key-rate durations, scenarios and holding-period return. |
+| [**Portfolio risk**](https://bondviz.nikolayvalev.com/portfolio) | Where on the curve is a portfolio exposed? Total and key-rate DV01 for a set of bonds you can edit. |
+| [**Stock comparison**](https://bondviz.nikolayvalev.com/stocks) | How have these stocks done against each other? Up to six tickers from a common start, with volatility and worst fall. |
+| [**Chart assistant**](https://bondviz.nikolayvalev.com/command-panel) | Can I just ask for a chart? A language model builds it from this site's data, and can only read the sources it's given. |
 
 | | |
 | --- | --- |
-| ![Curve shock builder: a 50bp steepening twist and its effect on 2Y–30Y benchmark bonds](docs/img/shock.png) | ![Key-rate DV01s of a 2Y/5Y/10Y portfolio](docs/img/krd.png) |
-| ![Bond Pricing & Risk Lab](docs/img/pricing.png) | ![Inversion & Recession Signal: every daily spread since 1990 and the five inversion periods with their lead times](docs/img/signal.png) |
-| ![Yield Curve PCA](docs/img/pca.png) | ![Home: the live snapshot with month moves and the curve against a year ago](docs/img/home.png) |
+| ![A 100 bp bear steepener applied to today's curve, and what it does to 2Y, 5Y, 10Y and 30Y Treasuries](docs/img/shock.png) | ![Key-rate durations of an example Treasury portfolio](docs/img/krd.png) |
+| ![Bond pricing: inputs on the left, price, duration, DV01 and convexity on the right](docs/img/pricing.png) | ![Recession signal: 3m10y and 2s10s since 1990 with inversions and NBER recessions shaded](docs/img/signal.png) |
+| ![Curve factors: level, slope and curvature, and how far each maturity moves](docs/img/pca.png) | ![Home: today's curve against a year ago, with a slider that moves every yield](docs/img/home.png) |
 
-**Every view is a link.** Inputs live in the URL, so a configured bond, portfolio or scenario can
-be shared directly, for example a
-[30-year 3% bond](https://bondviz.nikolayvalev.com/pricing?coupon=3&years=30&yield=4.5) or a
-[100bp bear steepener](https://bondviz.nikolayvalev.com/yield-curve?shock=bear-steepener&bp=100).
-Press <kbd>⌘K</kbd> / <kbd>Ctrl-K</kbd> anywhere to jump between tools. Charts and data tables
-download as **PNG or CSV**.
+**Every view is a link.** Inputs live in the URL, so a bond, portfolio or scenario can be shared as
+it stands: a [30-year 3% bond](https://bondviz.nikolayvalev.com/pricing?coupon=3&years=30&yield=4.5),
+or a [100 bp bear steepener](https://bondviz.nikolayvalev.com/yield-curve?shock=bear-steepener&bp=100).
+<kbd>⌘K</kbd> / <kbd>Ctrl-K</kbd> jumps between pages, and charts and tables download as **PNG or CSV**.
 
-Every formula, and every convention behind it, is written up on the
-**[methodology page](https://bondviz.nikolayvalev.com/about)**. For example, pricing uses
-continuous compounding while the curve bootstrap treats par yields as semiannual coupons, and
-the two are never mixed.
+## The numbers
+
+The [methods page](https://bondviz.nikolayvalev.com/about) gives every formula, convention and known
+limit. In short:
+
+- Yields are **bond-equivalent** (semiannual), as Treasuries are quoted. The pricing
+  page can switch to continuous compounding.
+- Zero rates are bootstrapped from par yields on a semiannual grid; a monotone cubic between
+  quoted maturities keeps the forwards from jumping at each one.
+- Key-rate durations add up to the bond's duration.
+- PCA runs on **daily changes**, not levels, because trending levels overstate the first factor.
+- An inversion counts once: runs less than six months apart are one period, and a recession
+  "follows" it if it starts after the first inverted day and within 24 months of the last.
+- The repo rate defaults to the 1-month bill yield as a stand-in, and the page says so.
+
+Bonds are priced on a coupon date, so there is no accrued interest, settlement lag or day-count
+handling. It's for education and research, not investment advice.
 
 ## How it's built
 
@@ -53,23 +67,24 @@ flowchart LR
   P --> C["components/charts<br/>D3 computes, React renders SVG"]
   A --> T[(U.S. Treasury<br/>par-yield XML)]
   A --> G[(Polygon.io)]
-  A --> M[(GitHub Models<br/>command panel)]
+  A --> M[(GitHub Models<br/>chart assistant)]
 ```
 
 - **Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS v4.**
-- **Math is pure and tested.** Every module in `web/lib/` is a pure function with a Vitest suite
-  beside it. External I/O lives only in `app/api/*` routes, which cache and fail soft.
-- **No charting library.** D3 computes scales and paths, React owns the SVG, and colors come from
-  design tokens shown on [`/styleguide`](https://bondviz.nikolayvalev.com/styleguide).
-- **CI** runs unit tests, ESLint, `tsc`, a production build and **Playwright browser tests** for
-  the web app (every route at desktop and phone width with axe-core accessibility checks, plus the
-  key interactions), and `pytest` for the Python reference, on every push.
-- **Accessible and fast:** hover, touch or arrow-key any chart to read its values (announced to
-  screen readers); zero axe-core (WCAG 2.1 AA) violations across every route at desktop and
-  mobile widths, enforced by the browser tests in CI; Lighthouse accessibility, best practices and SEO are 100, and performance is
-  95–99 on the tools with no layout shift (local production build, Lighthouse mobile defaults).
-- **Fully keyless by default.** Treasury data needs no API key. Polygon and GitHub Models keys are
-  optional and only enable the Stocks and Command pages.
+- **The math is pure and tested.** `web/lib/` holds plain functions with Vitest suites beside them.
+  Network calls live only in `app/api/*`, which cache, and say so when a source is down.
+- **No charting library.** D3 computes scales and paths, React owns the SVG, and one set of
+  light and dark color tokens drives everything, including PNG exports.
+- **Titles state the finding.** Each figure's heading is computed from the data under it.
+- **Accessible.** Any chart can be read with the arrow keys and announces its values. Browser tests
+  run axe-core (WCAG 2.1 AA) on every page at desktop and phone width, check contrast in both
+  themes, and fail if a page scrolls sideways.
+- **Fast.** Lighthouse (mobile defaults, local production build, 2026-12-31): accessibility, best
+  practices and SEO 100 on every page; performance 93–99, except the assistant at 89.
+- **CI** runs a dependency audit, unit tests, ESLint, `tsc`, a production build, the browser tests,
+  and `pytest` for the Python reference on every push.
+- **No keys needed for Treasury data.** Polygon and GitHub Models keys are optional and only switch on
+  Stocks and the assistant.
 
 More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (file map, conventions, how a page is
 built) and [`docs/DESIGN-SYSTEM.md`](docs/DESIGN-SYSTEM.md).
@@ -90,7 +105,7 @@ Optional keys go in `web/.env.local` (git-ignored):
 
 ```bash
 POLYGON_API_KEY=...       # Stocks page
-GITHUB_MODELS_TOKEN=...   # Command panel (fine-grained PAT with models:read)
+GITHUB_MODELS_TOKEN=...   # Chart assistant (fine-grained PAT with models:read)
 ```
 
 Deployment (Vercel, root directory `web/`, custom domain via Cloudflare) is described in

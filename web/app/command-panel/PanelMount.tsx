@@ -34,7 +34,7 @@ export default function PanelMount() {
   return (
     <DataResolverProvider resolver={resolver}>
       <PinnedStoreProvider>
-        <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[380px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[24rem_minmax(0,1fr)]">
           <ChatPanel registry={defaultComponentRegistry} improve={improve} />
           <DashboardPanel registry={defaultComponentRegistry} onImprove={onImprove} />
         </div>

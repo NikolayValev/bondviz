@@ -23,14 +23,14 @@ describe("CommandPalette", () => {
     render(<CommandPalette />);
     openWithShortcut();
     const input = screen.getByRole("combobox");
-    fireEvent.change(input, { target: { value: "yield" } });
+    fireEvent.change(input, { target: { value: "curve" } });
     const options = screen.getAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining("Yield Curve Explorer"), expect.stringContaining("Yield Curve PCA")]);
+    expect(options.slice(0, 2).map((o) => o.textContent)).toEqual([expect.stringContaining("Curve factors"), expect.stringContaining("Yield curve")]);
     expect(options[0]).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(input).toHaveAttribute("aria-activedescendant", options[1].id);
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(push).toHaveBeenCalledWith("/pca");
+    expect(push).toHaveBeenCalledWith("/yield-curve");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

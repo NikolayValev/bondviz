@@ -37,6 +37,11 @@ chart and month moves. Curve charts use a √ maturity axis, and bar labels no l
 phones (BUG-20). Spread-history years were a year early east of UTC (BUG-19). Zod advisory
 patched (BUG-17). README screenshots refreshed.
 
+**2026-12-31:** a full pass on design, copy and finance conventions (FEAT-20 to FEAT-22, BUG-22 to
+BUG-24): new light and dark design, findings as titles, bond-equivalent yields throughout, PCA on
+daily changes, repo-financed carry. The favicon is finally the logo. Next.js 16.5.3 and zero `npm
+audit` findings. Still needs you: production Lighthouse, repo description / website / pin.
+
 ## Where things stood (audit, 2026-10-14)
 
 | Check | Result |

@@ -1,8 +1,7 @@
 # BondViz Web (Next.js front-end)
 
-The BondViz web app: Home, Yield Curve Explorer, Carry & Roll-Down, Inversion & Recession
-Signal, Yield Curve PCA, Bond Pricing & Risk Lab, Portfolio Analyzer, Stocks, Command Panel and a
-Methodology page, built with Next.js (App Router), TypeScript, Tailwind and hand-rolled D3 charts.
+The BondViz web app: Home, Yield curve, Carry and roll-down, Recession signal, Curve factors, Bond
+pricing, Portfolio risk, Stock comparison, Chart assistant and a Methods page, built with Next.js (App Router), TypeScript, Tailwind and hand-rolled D3 charts.
 Treasury data comes from the keyless U.S. Treasury par-yield XML feed via server route handlers
 (current year cached hourly, past years weekly). The tool list lives in `lib/tools.ts`.
 
@@ -25,19 +24,19 @@ The Stocks page reads daily price data from [Polygon.io](https://polygon.io). Pr
 - **Vercel:** add `POLYGON_API_KEY` as a Project Environment Variable.
 
 The key is read only in the server route (`/api/stocks/aggregates`) and is never sent to the
-browser. Without a key, the Stocks page shows a "not configured" message and the rest of the
+browser. Without a key, the Stocks page says prices aren't connected and the rest of the
 app is unaffected.
 
 Comparing tickers costs one Polygon call per ticker and window. Polygon's free tier allows 5 calls
 a minute, so the page waits for typing to pause before fetching, and the server caches each
 response for an hour; a rate-limited ticker shows a plain "rate limited" note.
 
-## Command panel (GitHub Models)
+## Chart assistant (GitHub Models)
 
-The Command page sends chat to GitHub Models. Set `GITHUB_MODELS_TOKEN` (a fine-grained PAT with
+The Assistant page (`/command-panel`) sends chat to GitHub Models. Set `GITHUB_MODELS_TOKEN` (a fine-grained PAT with
 **models: read**) in `web/.env.local` or as a Vercel environment variable; `GITHUB_MODELS_MODEL`
-optionally overrides the default `openai/gpt-4o`. Without a token the page explains that the AI
-demo is off and the rest of the app is unaffected. The route rate-limits each client (5 requests
+optionally overrides the default `openai/gpt-4o`. Without a token the page says the
+assistant isn't switched on and the rest of the app is unaffected. The route rate-limits each client (5 requests
 a minute, 20 a day) because every visitor shares the token's quota.
 
 ## Deploy to Vercel (at bondviz.nikolayvalev.com)

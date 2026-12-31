@@ -221,6 +221,33 @@ An independent review of the PR #4 diff found these; all fixed except the last, 
 - **Accepted:** chart text in exported PNGs uses system fallback fonts (an SVG drawn as an image
   can't load web fonts); tick labels stay monospace, so their spacing holds.
 
+### BUG-22 · Quoted yields were discounted as if continuously compounded — ✅ FIXED (2026-12-31)
+
+- **Where:** `/pricing`, `/portfolio`, the curve shocks (`lib/finance.ts`, `lib/curveShocks.ts`).
+- **Problem:** Treasury par yields and the yields people type are bond-equivalent (semiannual), but
+  pages fed them straight into the continuous-compounding pricer. A new Treasury therefore didn't
+  price at par, and duration was Macaulay rather than modified.
+- **Fix:** `bondAnalytics`, `bondKeyRates`, `solveYield` and `scenarioShift` take a `convention`.
+  Pages pass `"street"`; the library default stays continuous, matching the Python reference.
+  `lib/conventions.test.ts` checks par bonds price at par and the two conventions agree.
+
+### BUG-23 · PCA ran on yield levels — ✅ FIXED (2026-12-31: daily changes by default)
+
+- **Where:** `lib/pca.ts`, `/pca`.
+- **Problem:** levels trend, so nearly all variance lands on the first factor and the split says
+  little about risk. Practice is to decompose daily changes.
+- **Fix:** `pca(rows, k, "changes")` on daily changes in bps, unstandardized, so loadings read as "a
+  typical move is x bps at 10Y". Levels remain as a setting.
+
+### BUG-24 · Smaller items from the full pass — ✅ FIXED (2026-12-31)
+
+- Holding-period return ignored reinvested coupons, so an unshifted bond didn't earn its own yield.
+- Years that failed to load were silently missing from long ranges; the API now returns
+  `missingYears` and `/signal` says which are absent.
+- The inversion table said "within 24 months" without saying of what (it's the last inverted day).
+- The site still had the default Vercel favicon.
+- Stocks shifted by 0.113 (CLS) when the loading placeholder gave way to the "not connected" notice.
+
 ---
 
 ## Security / dependencies

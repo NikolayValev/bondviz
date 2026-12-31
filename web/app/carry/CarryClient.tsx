@@ -1,176 +1,195 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Card } from "@/components/ui/Card";
+import { useMemo } from "react";
+import { Figure } from "@/components/ui/Figure";
+import { LoadError } from "@/components/ui/LoadError";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { button } from "@/components/ui/button";
+import { ExportButtons } from "@/components/ui/ExportButtons";
+import { NumberField } from "@/components/ui/fields";
+import { ScrollRegion } from "@/components/ui/ScrollRegion";
 import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { CategoryBarChart } from "@/components/charts/CategoryBarChart";
-import { carryRollDown, CarryPoint } from "@/lib/carry";
-import { rowToCurve } from "@/lib/finance";
-import { SERIES } from "@/lib/chartColors";
-import { iso } from "@/lib/format";
-import { YieldRow } from "@/lib/types";
+import { useTreasuryRows } from "@/components/useTreasuryRows";
 import { useUrlState } from "@/components/useUrlState";
-import { oneOf, type Schema } from "@/lib/urlState";
-import { ScrollRegion } from "@/components/ui/ScrollRegion";
-import { ExportButtons } from "@/components/ui/ExportButtons";
+import { carryRollDown } from "@/lib/carry";
+import { REFERENCE, SERIES } from "@/lib/chartColors";
+import { dayLabel } from "@/lib/dates";
+import { rowToCurve } from "@/lib/finance";
+import { signedBps } from "@/lib/format";
+import { TREASURY_SOURCE } from "@/lib/sources";
+import type { YieldRow } from "@/lib/types";
+import { num, oneOf, type Codec, type Schema } from "@/lib/urlState";
 
 const HORIZONS = [
-  { label: "1M", value: 1 / 12 },
-  { label: "3M", value: 0.25 },
-  { label: "6M", value: 0.5 },
-  { label: "1Y", value: 1 },
+  { label: "1 month", value: "1M", years: 1 / 12 },
+  { label: "3 months", value: "3M", years: 0.25 },
+  { label: "6 months", value: "6M", years: 0.5 },
+  { label: "1 year", value: "1Y", years: 1 },
 ];
 
-const URL_DEFAULTS = { horizon: "3M" };
-const URL_SCHEMA: Schema<typeof URL_DEFAULTS> = { horizon: oneOf(HORIZONS.map((h) => h.label)) };
+const percent = num({ min: 0, max: 25 });
+/** A repo rate in percent, or null for "use the one-month bill". */
+const optionalRate: Codec<number | null> = {
+  encode: (v) => (v === null ? "" : percent.encode(v)),
+  decode: (raw) => percent.decode(raw),
+};
 
-function summarize(points: CarryPoint[], horizonLabel: string): string {
-  if (points.length === 0) return "No tenors longer than the horizon in this snapshot.";
-  const best = points.reduce((a, b) => (b.breakevenBps > a.breakevenBps ? b : a));
-  const sign = best.breakevenBps >= 0 ? "+" : "";
-  return `Best breakeven cushion over ${horizonLabel}: ${best.label} at ${sign}${best.breakevenBps.toFixed(0)} bps.`;
-}
+const URL_DEFAULTS = { horizon: "3M", funding: "repo" as "repo" | "cash", repo: null as number | null };
+const URL_SCHEMA: Schema<typeof URL_DEFAULTS> = {
+  horizon: oneOf(HORIZONS.map((h) => h.value)),
+  funding: oneOf(["repo", "cash"] as const),
+  repo: optionalRate,
+};
 
 export function CarryClient() {
-  const [rows, setRows] = useState<YieldRow[] | null>(null);
-  const [error, setError] = useState(false);
-  const [url, setUrl] = useUrlState(URL_SCHEMA, URL_DEFAULTS);
-  const horizon = HORIZONS.find((h) => h.label === url.horizon)?.value ?? 0.25;
-  const setHorizon = (v: number) => setUrl({ horizon: HORIZONS.find((h) => h.value === v)?.label ?? "3M" });
-
-  useEffect(() => {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(start.getDate() - 30);
-    fetch(`/api/treasury/range?start=${iso(start)}&end=${iso(end)}`)
-      .then((r) => r.json())
-      .then((d) => setRows(d.rows ?? []))
-      .catch(() => setError(true));
-  }, []);
-
-  const horizonLabel = HORIZONS.find((h) => h.value === horizon)?.label ?? "3M";
-
-  const view = useMemo(() => {
-    if (!rows || rows.length === 0) return null;
-    const latest = rows[rows.length - 1];
-    const curve = rowToCurve(latest).map((p) => ({ years: p.years, yieldPct: p.yield, label: p.label }));
-    const points = carryRollDown(curve, horizon);
-    return { date: latest.date, points };
-  }, [rows, horizon]);
-
-  // Heading + horizon picker render in every state (prerendered; LCP; heading on error).
-  const header = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl">Carry &amp; Roll-Down</h1>
-      <Segmented ariaLabel="Holding horizon" options={HORIZONS} value={horizon} onChange={(v) => setHorizon(v as number)} />
+  const { rows, error, retry } = useTreasuryRows(30);
+  const [url, setUrl, shareUrl] = useUrlState(URL_SCHEMA, URL_DEFAULTS);
+  return (
+    <div className="space-y-14">
+      <PageHeader title="Carry and roll-down" method="carry" actions={<CopyLinkButton getUrl={shareUrl} />}>
+        What a Treasury earns if the curve stays exactly where it is: its yield, plus the price gain as it ages into a lower-yielding part of the curve, minus
+        the cost of borrowing the money to hold it.
+      </PageHeader>
+      {error ? (
+        <LoadError what="Treasury yields" onRetry={retry} />
+      ) : rows ? (
+        <Loaded latest={rows[rows.length - 1]} url={url} setUrl={setUrl} />
+      ) : (
+        <div role="status" aria-label="Loading Treasury yields" className="space-y-14">
+          <Skeleton className="h-[34rem]" />
+          <Skeleton className="h-96" />
+        </div>
+      )}
     </div>
   );
-  if (error)
-    return (
-      <div className="space-y-6">
-        {header}
-        <p className="text-[var(--muted)]">Treasury data is unavailable right now.</p>
-      </div>
-    );
-  if (!view)
-    return (
-      <div className="space-y-6">
-        {header}
-        {/* Sized like the loaded page (two charts + table) so the footer doesn't jump (CLS). */}
-        <div role="status" aria-label="Loading Treasury data" className="space-y-6">
-          <Skeleton className="h-96" />
-          <Skeleton className="h-96" />
-          <Skeleton className="h-96" />
-        </div>
-      </div>
-    );
+}
 
-  const cats = view.points.map((p) => p.label);
+function Loaded({ latest, url, setUrl }: { latest: YieldRow; url: typeof URL_DEFAULTS; setUrl: (patch: Partial<typeof URL_DEFAULTS>) => void }) {
+  const horizon = HORIZONS.find((h) => h.value === url.horizon) ?? HORIZONS[1];
+  const curve = useMemo(() => rowToCurve(latest).map((p) => ({ years: p.years, yieldPct: p.yield, label: p.label })), [latest]);
+  const bill = curve[0];
+  const funded = url.funding === "repo";
+  const repo = funded ? (url.repo ?? bill.yieldPct) : 0;
+  const points = useMemo(() => carryRollDown(curve, horizon.years, repo), [curve, horizon.years, repo]);
+  const best = points.reduce((a, b) => (b.totalBps > a.totalBps ? b : a), points[0]);
+  const over = `over ${horizon.label}`;
+
+  const title = !best
+    ? "Nothing on the curve is longer than this period"
+    : best.totalBps <= 0
+      ? `At a ${repo.toFixed(2)}% repo rate, no Treasury covers its funding ${over}`
+      : funded
+        ? `After ${repo.toFixed(2)}% repo, the ${best.label} earns the most ${over}: ${signedBps(best.totalBps)}`
+        : `Bought with cash, the ${best.label} earns the most ${over}: ${signedBps(best.totalBps)}`;
 
   return (
-    <div className="space-y-6">
-      {header}
+    <>
+      <Figure
+        title={title}
+        subtitle={`Return in basis points of price if the curve of ${dayLabel(latest.date)} doesn’t change.`}
+        controls={
+          <>
+            <Segmented label="Holding period" options={HORIZONS} value={url.horizon} onChange={(v) => setUrl({ horizon: v })} />
+            <Segmented
+              label="Paid for with"
+              options={[
+                { label: "Repo borrowing", value: "repo" as const },
+                { label: "Cash", value: "cash" as const },
+              ]}
+              value={url.funding}
+              onChange={(v) => setUrl({ funding: v })}
+            />
+            {funded && (
+              <div className="flex items-end gap-2">
+                <NumberField label="Repo rate" unit="%" className="w-28" min={0} max={25} step={0.05} value={+repo.toFixed(3)} onChange={(v) => setUrl({ repo: v })} />
+                {url.repo !== null && (
+                  <button type="button" onClick={() => setUrl({ repo: null })} className={button("quiet")}>
+                    Use the {bill.label} bill
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        }
+      >
+        {points.length > 0 && (
+          <>
+            <CategoryBarChart
+              ariaLabel={`Carry, roll-down${funded ? ", repo cost" : ""} and net return by maturity ${over}, in basis points`}
+              exportTitle={`Carry and roll-down ${horizon.value}`}
+              categoryLabel="Maturity"
+              yLabel="Basis points"
+              yUnit=" bps"
+              formatY={(v) => String(Math.round(v)).replace("-", "−")}
+              categories={points.map((p) => p.label)}
+              series={[
+                { id: "carry", label: "Yield income", color: SERIES[0], values: points.map((p) => p.carryBps) },
+                { id: "roll", label: "Roll-down", color: SERIES[1], values: points.map((p) => p.rollBps) },
+                ...(funded ? [{ id: "repo", label: "Repo cost", color: REFERENCE, values: points.map((p) => -p.financingBps) }] : []),
+              ]}
+              net="Net"
+              height={360}
+              source={TREASURY_SOURCE}
+            />
+            {funded && url.repo === null && (
+              <p className="mt-3 max-w-[68ch] text-sm text-muted">
+                The repo rate starts at today’s {bill.label} Treasury bill yield, a stand-in because repo rates aren’t in the Treasury feed. Enter your own
+                funding rate to replace it.
+              </p>
+            )}
+          </>
+        )}
+      </Figure>
 
-      <Card>
-        <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="text-lg">Carry vs roll-down · {horizonLabel}</h2>
-          <span className="tabnum text-xs text-[var(--faint)]">as of {view.date}</span>
-        </div>
-        <CategoryBarChart
-          ariaLabel="Carry and roll-down per tenor, stacked, in basis points of horizon return"
-          exportTitle={`Carry vs roll-down ${horizonLabel}`}
-          categoryLabel="Tenor"
-          yUnit=" bps"
-          categories={cats}
-          series={[
-            { id: "carry", label: "Carry", color: SERIES[0], values: view.points.map((p) => p.carryBps) },
-            { id: "roll", label: "Roll-down", color: SERIES[1], values: view.points.map((p) => p.rollBps) },
-          ]}
-        />
-        <p className="mt-2 text-sm text-[var(--muted)]">{summarize(view.points, horizonLabel)}</p>
-      </Card>
-
-      <Card>
-        <h2 className="mb-2 text-lg">Breakeven cushion · {horizonLabel}</h2>
-        <CategoryBarChart
-          ariaLabel="Breakeven yield sell-off per tenor, in basis points"
-          exportTitle={`Breakeven cushion ${horizonLabel}`}
-          categoryLabel="Tenor"
-          yUnit=" bps"
-          categories={cats}
-          series={[{ id: "be", label: "Breakeven", color: "var(--warn)", values: view.points.map((p) => p.breakevenBps) }]}
-        />
-        <p className="mt-2 text-sm text-[var(--muted)]">
-          How far yields can rise over the horizon before the position returns zero. Higher is more defensive.
-        </p>
-      </Card>
-
-      <Card>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg">Detail</h2>
-          <ExportButtons
-            title={`Carry and roll-down ${horizonLabel}`}
-            csv={() => ({
-              columns: ["Tenor", "Yield (%)", "Carry (bps)", "Roll (bps)", "Total (bps)", "Breakeven (bps)", "Return (%)"],
-              rows: view.points.map((p) => [p.label, p.yieldPct, p.carryBps, p.rollBps, p.totalBps, p.breakevenBps, p.totalPct]),
-            })}
-          />
-        </div>
-        <ScrollRegion label="Carry and roll-down by tenor">
-          <table className="w-full text-sm tabnum">
-            <thead>
-              <tr className="text-left text-[var(--muted)]">
-                <th className="py-1 pr-4 font-medium">Tenor</th>
-                <th className="py-1 pr-4 font-medium">Yield</th>
-                <th className="py-1 pr-4 font-medium">Carry (bps)</th>
-                <th className="py-1 pr-4 font-medium">Roll (bps)</th>
-                <th className="py-1 pr-4 font-medium">Total (bps)</th>
-                <th className="py-1 pr-4 font-medium">Breakeven (bps)</th>
-                <th className="py-1 pr-4 font-medium">Return</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.points.map((p) => (
-                <tr key={p.label} className="border-t border-[var(--panel-border)]">
-                  <td className="py-1.5 pr-4 text-[var(--text)]">{p.label}</td>
-                  <td className="py-1.5 pr-4">{p.yieldPct.toFixed(2)}%</td>
-                  <td className="py-1.5 pr-4">{p.carryBps.toFixed(0)}</td>
-                  <td className="py-1.5 pr-4" style={{ color: p.rollBps >= 0 ? "var(--pos)" : "var(--neg)" }}>
-                    {p.rollBps >= 0 ? "+" : ""}{p.rollBps.toFixed(0)}
-                  </td>
-                  <td className="py-1.5 pr-4">{p.totalBps.toFixed(0)}</td>
-                  <td className="py-1.5 pr-4">{p.breakevenBps >= 0 ? "+" : ""}{p.breakevenBps.toFixed(0)}</td>
-                  <td className="py-1.5 pr-4">{p.totalPct.toFixed(2)}%</td>
+      {best && (
+        <Figure title="How much can go wrong before the return is gone" subtitle="Breakeven rise: how far yields can climb over the period before the position loses money. Breakeven repo: the borrowing rate that would use up the return.">
+          <ScrollRegion label="Carry, roll-down and breakevens by maturity">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Maturity</th>
+                  <th scope="col">Yield</th>
+                  <th scope="col">Income</th>
+                  <th scope="col">Roll-down</th>
+                  {funded && <th scope="col">Repo cost</th>}
+                  <th scope="col">Net</th>
+                  <th scope="col">Breakeven rise</th>
+                  <th scope="col">Breakeven repo</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollRegion>
-        <p className="mt-3 text-xs text-[var(--faint)]">
-          Static-curve, unlevered. Carry = running yield × horizon; roll-down ≈ duration × (yield − rolled yield)
-          on today&apos;s curve. Tenors with maturity ≤ horizon are omitted.
-        </p>
-      </Card>
-    </div>
+              </thead>
+              <tbody>
+                {points.map((p) => (
+                  <tr key={p.label}>
+                    <th scope="row">{p.label}</th>
+                    <td>{p.yieldPct.toFixed(2)}%</td>
+                    <td>{signedBps(p.carryBps)}</td>
+                    <td>{signedBps(p.rollBps)}</td>
+                    {funded && <td>{signedBps(-p.financingBps)}</td>}
+                    <td className={`font-semibold ${p.totalBps >= 0 ? "text-pos" : "text-neg"}`}>{signedBps(p.totalBps)}</td>
+                    <td>{signedBps(p.breakevenBps)}</td>
+                    <td>{p.breakevenRepoPct.toFixed(2)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollRegion>
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+            <p className="max-w-[68ch] text-sm text-muted">
+              Short maturities look safest here only because they barely react to yields. Compare the breakeven rise with how much that maturity’s yield usually
+              moves in the same time.
+            </p>
+            <ExportButtons
+              title={`Carry and roll-down table ${horizon.value}`}
+              csv={() => ({
+                columns: ["Maturity", "Yield (%)", "Income (bps)", "Roll-down (bps)", "Repo cost (bps)", "Net (bps)", "Breakeven rise (bps)", "Breakeven repo (%)"],
+                rows: points.map((p) => [p.label, p.yieldPct, p.carryBps, p.rollBps, p.financingBps, p.totalBps, p.breakevenBps, p.breakevenRepoPct]),
+              })}
+            />
+          </div>
+        </Figure>
+      )}
+    </>
   );
 }

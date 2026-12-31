@@ -14,7 +14,9 @@ import {
   type ChatIndex,
 } from "@/lib/chatStore";
 import { firstUserText, initIndex, newChatId, removeMessages, saveIndex } from "./chatStorage";
-import { ghostBtn } from "./panelChrome";
+import { INPUT } from "@/components/ui/fields";
+import { Icon } from "./Icon";
+import { iconBtn } from "./panelChrome";
 import { ChatSession } from "./ChatSession";
 import type { ImproveRequest } from "./types";
 
@@ -69,8 +71,8 @@ export function ChatPanel({
   }, []);
 
   return (
-    <div className="flex h-[65dvh] min-h-0 flex-col rounded-lg border border-[var(--panel-border)] bg-[var(--panel-2)] p-3 lg:h-full">
-      <div className="mb-2 flex items-center gap-1.5 border-b border-[var(--panel-border)] pb-2">
+    <div className="flex h-[65svh] min-h-0 flex-col rounded-lg border border-line-strong p-3 lg:h-full">
+      <div className="mb-3 flex items-center gap-1 border-b border-line pb-3">
         {renaming ? (
           <input
             autoFocus
@@ -82,15 +84,14 @@ export function ChatPanel({
               if (e.key === "Enter") commitRename();
               if (e.key === "Escape") setRenaming(false);
             }}
-            className="min-w-0 flex-1 rounded border border-[var(--panel-border-strong)] bg-[var(--bg-2)] px-2 py-1 text-sm text-[var(--text)]"
-            style={{ fontFamily: "var(--font-sans)" }}
+            className={`${INPUT} flex-1`}
           />
         ) : (
           <select
             aria-label="Conversation"
             value={active.id}
             onChange={(e) => setIndex((prev) => selectChat(prev, e.target.value))}
-            className="min-w-0 flex-1 rounded border border-[var(--panel-border)] bg-[var(--bg-2)] px-2 py-1 text-sm text-[var(--text)]"
+            className={`${INPUT} mr-1 flex-1`}
           >
             {index.chats.map((c) => (
               <option key={c.id} value={c.id}>
@@ -104,9 +105,9 @@ export function ChatPanel({
           aria-label="New conversation"
           title="New conversation"
           onClick={onNew}
-          className={`${ghostBtn} hover:text-[var(--text)]`}
+          className={iconBtn}
         >
-          ＋
+          <Icon name="add" />
         </button>
         <button
           type="button"
@@ -116,18 +117,18 @@ export function ChatPanel({
             setDraftTitle(active.title);
             setRenaming(true);
           }}
-          className={`${ghostBtn} hover:text-[var(--text)]`}
+          className={iconBtn}
         >
-          ✎
+          <Icon name="rename" />
         </button>
         <button
           type="button"
           aria-label="Delete conversation"
           title="Delete conversation"
           onClick={onDelete}
-          className={`${ghostBtn} hover:text-[var(--neg)]`}
+          className={iconBtn}
         >
-          ✕
+          <Icon name="remove" />
         </button>
       </div>
 

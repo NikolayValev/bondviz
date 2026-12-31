@@ -35,7 +35,7 @@ describe("POST /api/command-panel", () => {
     vi.stubEnv("GITHUB_MODELS_TOKEN", "");
     const res = await post();
     expect(res.status).toBe(503);
-    expect(await res.text()).toMatch(/isn't switched on/);
+    expect(await res.text()).toMatch(/isn’t switched on/);
     expect(seen).toHaveLength(0);
   });
 

@@ -11,18 +11,18 @@ const points: SpreadPoint[] = Array.from({ length: 40 }, (_, i) => ({
 }));
 
 describe("RelativeValuePanel", () => {
-  it("reports today's percentile, z-score and a plain-English verdict", () => {
+  it("says where today sits, in words and in numbers", () => {
     render(<RelativeValuePanel points={points} span="10Y" onSpan={() => {}} />);
-    expect(screen.getByText(/10y–3m is in the 100th percentile over the last 10 years/)).toBeInTheDocument();
-    expect(screen.getByText(/steeper than usual/)).toBeInTheDocument();
-    // A constant 2s10s has no dispersion: z is 0 and it reads as normal.
-    expect(screen.getByText(/2s10s is in the 100th percentile .*\(\+0\.0σ\): within its normal range/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Today’s slope is steeper than usual" })).toBeInTheDocument();
+    expect(screen.getByText(/Higher than on 100% of days over the last 10 years; \+1\.\d standard deviations/)).toBeInTheDocument();
+    // A constant 2s10s has no dispersion: z is 0 and it reads as usual.
+    expect(screen.getByText(/\+30 bps today, within its usual range/)).toBeInTheDocument();
   });
 
   it("changes the window through onSpan", () => {
     const onSpan = vi.fn();
     render(<RelativeValuePanel points={points} span="10Y" onSpan={onSpan} />);
     fireEvent.click(screen.getByRole("radio", { name: "Since 1990" }));
-    expect(onSpan).toHaveBeenCalledWith("Since 1990");
+    expect(onSpan).toHaveBeenCalledWith("all");
   });
 });
