@@ -48,6 +48,8 @@ reports/
 output/
 # …except the README screenshots
 !docs/img/*.png
+!web/app/icon.svg
+!web/app/apple-icon.png
 
 # Secrets / local config
 .env
