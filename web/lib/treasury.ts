@@ -54,12 +54,35 @@ export function parseTreasuryXml(xml: string): YieldRow[] {
   return rows;
 }
 
+/** True while a year may have no curve yet: any future year, and the first days of January. The
+ *  first business day is at the latest January 4, and its curve is out that evening in New York. */
+function notYetPublished(year: number, now = new Date()): boolean {
+  const current = now.getUTCFullYear();
+  return year > current || (year === current && now.getUTCMonth() === 0 && now.getUTCDate() <= 5);
+}
+
+/** Every daily curve of a calendar year. Until a year's first curve is out the feed answers with an
+ *  error, which means "no rows yet" rather than an outage. */
 export async function fetchTreasuryYear(year: number): Promise<YieldRow[]> {
   // Past years are settled history and effectively never change, so cache them
   // for a week; only the current year still moves, so keep it on the hourly TTL.
   const isPastYear = year < new Date().getUTCFullYear();
   const revalidate = isPastYear ? 60 * 60 * 24 * 7 : 3600;
-  const res = await fetch(TREASURY_URL(year), { next: { revalidate } });
-  if (!res.ok) throw new Error(`Treasury feed ${year} returned ${res.status}`);
-  return parseTreasuryXml(await res.text());
+  try {
+    const res = await fetch(TREASURY_URL(year), { next: { revalidate } });
+    if (!res.ok) throw new Error(`Treasury feed ${year} returned ${res.status}`);
+    return parseTreasuryXml(await res.text());
+  } catch (err) {
+    if (notYetPublished(year)) return [];
+    throw err;
+  }
+}
+
+/** The most recent daily curve: this year's last, or last year's until this year has one. */
+export async function fetchLatestTreasuryRow(): Promise<YieldRow> {
+  const year = new Date().getUTCFullYear();
+  let rows = await fetchTreasuryYear(year);
+  if (rows.length === 0) rows = await fetchTreasuryYear(year - 1);
+  if (rows.length === 0) throw new Error("Treasury feed has no recent curve");
+  return rows[rows.length - 1];
 }

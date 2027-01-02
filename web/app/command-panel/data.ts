@@ -4,7 +4,7 @@
 // Chart-consumable sources return { label, value }[].
 
 import { createDataRegistry } from "@nikolayvalev/command-panel";
-import { fetchTreasuryYear } from "@/lib/treasury";
+import { fetchLatestTreasuryRow, fetchTreasuryYear } from "@/lib/treasury";
 import { computeCurveKpis, BC_TO_TENOR, TENOR_YEARS } from "@/lib/finance";
 import { bootstrapZeros } from "@/lib/curve";
 import { carryRollDown } from "@/lib/carry";
@@ -14,15 +14,6 @@ import { TENOR_LABELS, TenorLabel, YieldRow } from "@/lib/types";
 const TENOR_TO_BC: Record<TenorLabel, string> = Object.fromEntries(
   Object.entries(BC_TO_TENOR).map(([bc, tenor]) => [tenor, bc]),
 ) as Record<TenorLabel, string>;
-
-/** Latest available daily par-yield row (falls back to the prior year in January). */
-async function latestRow(): Promise<YieldRow> {
-  const year = new Date().getUTCFullYear();
-  let rows = await fetchTreasuryYear(year);
-  if (rows.length === 0) rows = await fetchTreasuryYear(year - 1);
-  if (rows.length === 0) throw new Error("Treasury par-yield feed unavailable");
-  return rows[rows.length - 1];
-}
 
 /** One { label, years, value } point per tenor with a numeric yield in the row. */
 function curvePoints(row: YieldRow): { label: TenorLabel; years: number; value: number }[] {
@@ -44,7 +35,7 @@ export const dataRegistry = createDataRegistry([
       items: { label: "string (tenor, e.g. '10Y')", value: "number (par yield, percent)" },
     },
     async load() {
-      const row = await latestRow();
+      const row = await fetchLatestTreasuryRow();
       return curvePoints(row).map(({ label, value }) => ({ label, value }));
     },
   },
@@ -64,7 +55,7 @@ export const dataRegistry = createDataRegistry([
       },
     },
     async load() {
-      const row = await latestRow();
+      const row = await fetchLatestTreasuryRow();
       return { date: row.date, ...computeCurveKpis(row) };
     },
   },
@@ -79,7 +70,7 @@ export const dataRegistry = createDataRegistry([
       items: { label: "string (maturity, e.g. '7.5Y')", value: "number (zero rate, percent)" },
     },
     async load() {
-      const row = await latestRow();
+      const row = await fetchLatestTreasuryRow();
       const par = curvePoints(row).map((p) => ({ years: p.years, yieldPct: p.value }));
       const { grid, zero } = bootstrapZeros(par, { interpolation: "pchip" });
       return grid.map((t, i) => ({ label: `${t}Y`, value: zero[i] * 100 }));
@@ -102,7 +93,7 @@ export const dataRegistry = createDataRegistry([
       },
     },
     async load() {
-      const row = await latestRow();
+      const row = await fetchLatestTreasuryRow();
       const curve = curvePoints(row).map((p) => ({ label: p.label, years: p.years, yieldPct: p.value }));
       return carryRollDown(curve, 0.25).map((p) => ({
         label: p.label,
