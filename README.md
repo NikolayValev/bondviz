@@ -23,7 +23,7 @@ math and the charts are written from scratch in TypeScript, and tested.
 | [**Carry and roll-down**](https://bondviz.nikolayvalev.com/carry) | What does each maturity earn if rates don't move? Yield income, roll-down and repo cost, with the breakeven yield rise and breakeven repo rate. |
 | [**Recession signal**](https://bondviz.nikolayvalev.com/signal) | Is the curve warning of a recession? 3m10y and 2s10s every trading day since 1990 against NBER recessions, and what followed each inversion. |
 | [**Curve factors**](https://bondviz.nikolayvalev.com/pca) | What drives the curve from day to day? PCA of daily yield changes into level, slope and curvature, in basis points. |
-| [**Bond pricing**](https://bondviz.nikolayvalev.com/pricing) | What happens to a bond when yields rise? Price from yield or yield from price, duration, convexity, DV01, key-rate durations, scenarios and holding-period return. |
+| [**Bond pricing**](https://bondviz.nikolayvalev.com/pricing) | What happens to a bond when yields rise? Price from yield or yield from price, with accrued interest for exact dates, plus duration, convexity, DV01, key-rate durations, scenarios and holding-period return. |
 | [**Portfolio risk**](https://bondviz.nikolayvalev.com/portfolio) | Where on the curve is a portfolio exposed? Total and key-rate DV01 for a set of bonds you can edit. |
 | [**Stock comparison**](https://bondviz.nikolayvalev.com/stocks) | How have these stocks done against each other? Up to six tickers from a common start, with volatility and worst fall. |
 | [**Chart assistant**](https://bondviz.nikolayvalev.com/command-panel) | Can I just ask for a chart? A language model builds it from this site's data, and can only read the sources it's given. |
@@ -31,7 +31,7 @@ math and the charts are written from scratch in TypeScript, and tested.
 | | |
 | --- | --- |
 | ![A 100 bp bear steepener applied to today's curve, and what it does to 2Y, 5Y, 10Y and 30Y Treasuries](docs/img/shock.png) | ![Key-rate durations of an example Treasury portfolio](docs/img/krd.png) |
-| ![Bond pricing: inputs on the left, price, duration, DV01 and convexity on the right](docs/img/pricing.png) | ![Recession signal: 3m10y and 2s10s since 1990 with inversions and NBER recessions shaded](docs/img/signal.png) |
+| ![Bond pricing: a 10-year note between coupons, with clean price, accrued interest, full price, duration and DV01](docs/img/pricing.png) | ![Recession signal: 3m10y and 2s10s since 1990 with inversions and NBER recessions shaded](docs/img/signal.png) |
 | ![Curve factors: level, slope and curvature, and how far each maturity moves](docs/img/pca.png) | ![Home: today's curve against a year ago, with a slider that moves every yield](docs/img/home.png) |
 
 **Every view is a link.** Inputs live in the URL, so a bond, portfolio or scenario can be shared as
@@ -46,6 +46,8 @@ limit. In short:
 
 - Yields are **bond-equivalent** (semiannual), as Treasuries are quoted. The pricing
   page can switch to continuous compounding.
+- Given exact dates, bonds settle between coupons: clean and full price, actual/actual or 30/360
+  accrual, next-business-day settlement. Results are tested against **QuantLib**.
 - Zero rates are bootstrapped from par yields on a semiannual grid; a monotone cubic between
   quoted maturities keeps the forwards from jumping at each one.
 - Key-rate durations add up to the bond's duration.
@@ -54,8 +56,8 @@ limit. In short:
   "follows" it if it starts after the first inverted day and within 24 months of the last.
 - The repo rate defaults to the 1-month bill yield as a stand-in, and the page says so.
 
-Bonds are priced on a coupon date, so there is no accrued interest, settlement lag or day-count
-handling. It's for education and research, not investment advice.
+The portfolio page, and bonds priced by years to maturity, assume a coupon was just paid, so they
+have no accrued interest. It's for education and research, not investment advice.
 
 ## How it's built
 

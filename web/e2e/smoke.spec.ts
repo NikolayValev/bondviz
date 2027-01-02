@@ -13,6 +13,7 @@ const ROUTES: [path: string, heading: string][] = [
   ["/signal", "Recession signal"],
   ["/pca", "Curve factors"],
   ["/pricing", "Bond pricing"],
+  ["/pricing?term=dates&settle=2027-01-04&mat=2036-11-15", "Bond pricing"],
   ["/portfolio", "Portfolio risk"],
   ["/stocks", "Stock comparison"],
   ["/command-panel", "Chart assistant"],

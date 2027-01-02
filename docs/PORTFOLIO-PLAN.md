@@ -42,6 +42,9 @@ BUG-24): new light and dark design, findings as titles, bond-equivalent yields t
 daily changes, repo-financed carry. The favicon is finally the logo. Next.js 16.5.3 and zero `npm
 audit` findings. Still needs you: production Lighthouse, repo description / website / pin.
 
+**2027-01-02:** bonds can be priced by settlement and maturity date, with accrued interest and day
+counts, checked against QuantLib (FEAT-23). Fixed the New Year gap in the Treasury feed (BUG-25).
+
 ## Where things stood (audit, 2026-10-14)
 
 | Check | Result |

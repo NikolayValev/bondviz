@@ -248,6 +248,15 @@ An independent review of the PR #4 diff found these; all fixed except the last, 
 - The site still had the default Vercel favicon.
 - Stocks shifted by 0.113 (CLS) when the loading placeholder gave way to the "not connected" notice.
 
+### BUG-25 · The first days of January looked like an outage — ✅ FIXED (2027-01-02)
+
+- **Where:** `web/lib/treasury.ts`; seen on production on January 2.
+- **Problem:** until a year's first curve is out, the Treasury feed answers a request for that year
+  with an error. Four of the assistant's five data sources and `/api/treasury/latest` failed, and
+  `/signal` warned that the new year was missing. The code expected an empty list instead.
+- **Fix:** for a future year, and through January 5, that error means "no rows yet". Later in the
+  year it's still an outage, so December's curve is never passed off as the latest.
+
 ---
 
 ## Security / dependencies

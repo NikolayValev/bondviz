@@ -82,6 +82,7 @@ web/
 ├── lib/                      # ★ pure logic, each with a .test.ts sibling
 │   ├── types.ts              # TENOR_LABELS, YieldRow, CurvePoint, Kpis, StockBar
 │   ├── finance.ts            # bond math: PV, duration, convexity, DV01, scenarios, KPIs, tenor maps
+│   ├── settlement.ts         # coupon dates, accrued interest, day counts, next business day
 │   ├── curve.ts              # par→zero/forward bootstrap (semiannual)
 │   ├── interp.ts             # linear + monotone cubic (PCHIP) interp, flat extrapolation
 │   ├── carry.ts              # carry, roll-down, repo cost and breakevens per tenor
@@ -210,6 +211,9 @@ There are full worked examples of this exact flow in `docs/superpowers/specs/*` 
   `lib/conventions.test.ts` pins the relationships. The bootstrap's par interpolation defaults to
   linear (Python parity); `/yield-curve` passes `interpolation: "pchip"` so forwards don't spike
   at tenor kinks.
+- **Clean and full price.** `bondAnalytics().price` is always the full price, what the payments are
+  worth. For a bond between coupons, pass `times` from `couponSchedule` and subtract
+  `accruedInterest` to get the quoted, clean price. Percentage changes are of the full price.
 - **Pure & tested.** Anything in `lib/` must be a pure function with a `.test.ts`. UI logic that
   can be pulled into a pure helper, should be.
 - **Fail soft, and say so.** When a source is down the page keeps its heading, says what couldn't be

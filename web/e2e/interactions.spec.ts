@@ -56,6 +56,24 @@ test("pricing inputs live in the URL", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This bond is worth 75.44 per 100 of face value" })).toBeVisible();
 });
 
+test("a bond with exact dates is quoted clean and costs accrued interest on top", async ({ page }) => {
+  // The November 2036 note, 50 days into its coupon period. Figures agree with QuantLib.
+  await page.goto("/pricing?term=dates&settle=2027-01-04&mat=2036-11-15&coupon=4.25&yield=5.21");
+  await expect(page.getByRole("heading", { name: "This bond is quoted at 92.66 and costs 93.25 with accrued interest" })).toBeVisible();
+  await expect(page.getByText("50 of 181 days")).toBeVisible();
+
+  const maturity = page.getByLabel("Maturity", { exact: true });
+  await maturity.fill("2026-11-15");
+  await expect(page.getByText("Enter a date after settlement.")).toBeVisible();
+  await maturity.fill("2037-01-04"); // settles on a coupon date: nothing has accrued
+  await expect(page.getByRole("heading", { name: /^This bond is worth 92\.\d\d per 100 of face value$/ })).toBeVisible();
+  await expect(page).toHaveURL(/mat=2037-01-04/);
+
+  // Back to years keeps the bond's length.
+  await page.getByRole("region", { name: "Bond terms" }).getByRole("radio", { name: "Years" }).check();
+  await expect(page.getByRole("spinbutton", { name: "Maturity", exact: true })).toHaveValue("10");
+});
+
 test("an impossible input is explained and the last good one kept", async ({ page }) => {
   await page.goto("/pricing");
   const maturity = page.getByRole("spinbutton", { name: "Maturity", exact: true });

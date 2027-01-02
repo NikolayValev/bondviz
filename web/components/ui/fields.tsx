@@ -85,6 +85,60 @@ function rangeText(min?: number, max?: number): string {
   return "Enter a number.";
 }
 
+/** A calendar date. As with NumberField, only dates in range reach `onChange`; `error` says what's
+ *  wrong with one that isn't. */
+export function DateField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  error,
+  className = "",
+}: {
+  label: string;
+  /** ISO dates, "YYYY-MM-DD". */
+  value: string;
+  onChange: (v: string) => void;
+  min: string;
+  max: string;
+  error: string;
+  className?: string;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const inRange = (v: string) => v >= min && v <= max; // ISO dates sort as text
+  const bad = draft !== null && !inRange(draft);
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type="date"
+        required
+        min={min}
+        max={max}
+        value={draft ?? value}
+        aria-invalid={bad || undefined}
+        aria-describedby={bad ? `${id}-hint` : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (inRange(e.target.value)) onChange(e.target.value);
+        }}
+        onBlur={() => setDraft(null)}
+        className={`${INPUT} pr-2 aria-invalid:border-neg`}
+      />
+      {bad && (
+        <p id={`${id}-hint`} className="mt-1.5 text-sm text-neg">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** A slider with its value beside the label. */
 export function RangeField({
   label,

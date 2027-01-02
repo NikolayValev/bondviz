@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Figure } from "@/components/ui/Figure";
 import { LoadError } from "@/components/ui/LoadError";
 import { MultiSelect, Segmented } from "@/components/ui/Segmented";
-import { COUPONS_A_YEAR, NumberField, RangeField, SelectField } from "@/components/ui/fields";
+import { COUPONS_A_YEAR, DateField, NumberField, RangeField, SelectField } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Stat, Stats } from "@/components/ui/Stat";
 import { button } from "@/components/ui/button";
@@ -41,6 +41,7 @@ const SPREADS: SpreadPoint[] = Array.from({ length: 240 }, (_, i) => ({
 export function StyleguideClient() {
   const [period, setPeriod] = useState("1Y");
   const [shifts, setShifts] = useState([25, 100]);
+  const [date, setDate] = useState("2026-11-15");
   const [rate, setRate] = useState(4.5);
   const [move, setMove] = useState(50);
   const [freq, setFreq] = useState<1 | 2 | 4>(2);
@@ -105,8 +106,9 @@ export function StyleguideClient() {
             <Segmented label="Pick one" options={["3M", "6M", "1Y"].map((v) => ({ label: v, value: v }))} value={period} onChange={setPeriod} />
             <MultiSelect label="Pick any" options={[25, 50, 100].map((v) => ({ label: `±${v} bps`, value: v }))} value={shifts} onChange={setShifts} />
           </div>
-          <div className="grid grid-cols-1 max-w-3xl gap-6 sm:grid-cols-3">
+          <div className="grid grid-cols-1 max-w-3xl gap-6 sm:grid-cols-2">
             <NumberField label="Number" unit="%" min={0} max={20} step={0.25} value={rate} onChange={setRate} hint="Try 50 to see the error." />
+            <DateField label="Date" min="2026-01-01" max="2026-12-31" value={date} onChange={setDate} error="Enter a date in 2026." />
             <SelectField label="Coupons a year" options={COUPONS_A_YEAR} value={freq} onChange={setFreq} />
             <RangeField label="Slider" min={-100} max={100} step={5} value={move} format={(v) => `${v} bps`} onChange={setMove} />
           </div>

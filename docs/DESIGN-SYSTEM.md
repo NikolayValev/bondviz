@@ -55,9 +55,9 @@ right one, so the server never guesses. Dark is its own set of values, not an in
 - **`Figure`**: the unit every page is made of: finding, subtitle, optional controls, content.
 - **`Stats` / `Stat`**: a row of headline numbers with a line of context each.
 - **`Segmented`**: pick one of a few options (a radio group). **`MultiSelect`**: pick several (checkboxes).
-- **`NumberField`, `RangeField`, `SelectField`** (`fields.tsx`): labelled inputs. A number field takes
-  a range and a suffix, says what's allowed when a value is out of range, and returns to the last
-  good value on blur.
+- **`NumberField`, `DateField`, `RangeField`, `SelectField`** (`fields.tsx`): labelled inputs. Number
+  and date fields take a range, say what's wrong with a value outside it, and return to the last
+  good value on blur. Give a date field a whole row on phones.
 - **`ScrollRegion`**: labelled, keyboard-focusable sideways scroll for wide tables.
 - **`Skeleton`**: a placeholder the size of what replaces it. **`LoadError`**: what failed, and Try again.
 - **`CopyLinkButton`**, **`ExportButtons`**: share the view; download CSV / PNG.

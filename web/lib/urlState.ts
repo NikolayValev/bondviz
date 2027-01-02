@@ -33,6 +33,19 @@ export function oneOf<T extends string | number>(values: readonly T[]): Codec<T>
   };
 }
 
+/** A calendar date, "YYYY-MM-DD", within [min, max]. */
+export function isoDate(min: string, max: string): Codec<string> {
+  return {
+    encode: (v) => v,
+    decode: (raw) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw < min || raw > max) return undefined;
+      const t = Date.parse(`${raw}T00:00:00Z`);
+      // Reading it back catches days that don't exist, like February 30.
+      return !Number.isNaN(t) && new Date(t).toISOString().startsWith(raw) ? raw : undefined;
+    },
+  };
+}
+
 /** Free text, capped in length. */
 export function text(maxLength = 200): Codec<string> {
   return { encode: (v) => v, decode: (raw) => raw.slice(0, maxLength) };

@@ -224,12 +224,15 @@
 - **Open:** the default rate is the 1M bill yield, a stand-in. A real overnight rate (SOFR) needs
   another data source.
 
-### FEAT-23 · Accrued interest, settlement and day counts — **M** — open
+### FEAT-23 · Accrued interest, settlement and day counts — **M** — ✅ DONE (2027-01-02: `lib/settlement.ts`, `/pricing?term=dates`)
 
-- **Goal:** price a real Treasury by maturity date: clean and dirty price, ACT/ACT accrual, T+1.
-- **Why:** today bonds are priced on a coupon date (stated on `/about#limits`). It's the biggest gap
-  someone from a trading desk will notice.
-- **Files:** `web/lib/finance.ts` (+tests against published examples); `PricingClient`.
+- Price a bond by settlement and maturity date: clean and full price, ACT/ACT or 30/360 accrual,
+  T+1 over Federal Reserve holidays, month-end coupon dates, simple interest in the last period.
+- Checked against QuantLib 1.44 (`lib/settlement.test.ts`); one row is Excel's `PRICE` example.
+- **Known difference:** in 30/360, days to the next coupon are the period minus the days accrued, as
+  in Excel. QuantLib counts them separately, which differs by up to two days around a February
+  month-end.
+- **Open:** the portfolio page still prices by years to maturity.
 
 ---
 

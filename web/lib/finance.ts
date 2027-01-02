@@ -29,16 +29,13 @@ export interface Cashflows {
  *  coupons (face·coupon/freq) with the face value added to the final payment. */
 export function bondCashflows(face: number, coupon: number, years: number, freq = 2): Cashflows {
   const n = Math.max(1, Math.round(years * freq));
-  const couponPmt = (face * coupon) / freq;
-  const times: number[] = [];
-  const cashflows: number[] = [];
-  for (let i = 1; i <= n; i++) {
-    times.push(i / freq);
-    cashflows.push(couponPmt);
-  }
-  cashflows[n - 1] += face;
-  return { cashflows, times };
+  const times = Array.from({ length: n }, (_, i) => (i + 1) / freq);
+  return { cashflows: paymentsAt(times, face, coupon, freq), times };
 }
+
+/** A coupon at each time, and the face value with the last. */
+const paymentsAt = (times: number[], face: number, coupon: number, freq: number): number[] =>
+  times.map((_, i) => (face * coupon) / freq + (i === times.length - 1 ? face : 0));
 
 /** Present value of explicit cashflows under continuous compounding. */
 export function priceFromCashflows(cashflows: number[], times: number[], yieldRate: number): number {
@@ -95,21 +92,36 @@ export const fromContinuous = (yc: number, freq: number): number => freq * (Math
 const quotedToContinuous = (y: number, freq: number, convention: YieldConvention): number =>
   convention === "street" ? toContinuous(y, freq) : y;
 
+/** How often a street yield compounds: once per coupon period. In a bond's last period the market
+ *  switches to simple interest up to the only payment left, which is compounding once over that
+ *  shorter time. The two agree when a whole period remains. */
+const compounding = (times: number[], freq: number): number => (times.length === 1 ? 1 / times[0] : freq);
+
 export interface BondParams {
   face: number;
   coupon: number;
   yield_: number;
   years: number;
+  /** Years to each payment, for a bond settling between coupons (lib/settlement). When given, it
+   *  replaces the whole periods implied by `years`, and prices include accrued interest. */
+  times?: number[];
   freq?: number;
   /** How `yield_` is quoted. Defaults to continuous (the Python reference); the app's pages pass "street". */
   convention?: YieldConvention;
 }
+
+/** A bond before its yield is known. */
+export type BondTerms = Omit<BondParams, "yield_">;
+
+const flows = ({ face, coupon, years, times, freq = 2 }: BondTerms): Cashflows =>
+  times ? { cashflows: paymentsAt(times, face, coupon, freq), times } : bondCashflows(face, coupon, years, freq);
 
 export interface BondAnalytics {
   cashflows: number[];
   times: number[];
   /** The quoted yield restated with continuous compounding, for discounting. */
   continuousYield: number;
+  /** What the payments are worth: the full price, with any accrued interest in it. */
   price: number;
   /** Macaulay duration: the value-weighted average time to each cashflow, in years. */
   macaulay: number;
@@ -127,9 +139,9 @@ export interface BondAnalytics {
  * both become the continuous formulas.
  */
 export function bondAnalytics(p: BondParams): BondAnalytics {
-  const freq = p.freq ?? 2;
   const convention = p.convention ?? "continuous";
-  const { cashflows, times } = bondCashflows(p.face, p.coupon, p.years, freq);
+  const { cashflows, times } = flows(p);
+  const freq = compounding(times, p.freq ?? 2);
   const yc = quotedToContinuous(p.yield_, freq, convention);
   const price = priceFromCashflows(cashflows, times, yc);
   const macaulay = macaulayDuration(cashflows, times, yc);
@@ -150,9 +162,8 @@ export function bondAnalytics(p: BondParams): BondAnalytics {
 
 /** Key-rate durations per unit of the quoted yield; they sum to bondAnalytics(p).duration. */
 export function bondKeyRates(p: BondParams, keyLabels?: TenorLabel[]): KeyRateDuration[] {
-  const freq = p.freq ?? 2;
   const { cashflows, times, continuousYield } = bondAnalytics(p);
-  const v = p.convention === "street" ? 1 + p.yield_ / freq : 1;
+  const v = p.convention === "street" ? 1 + p.yield_ / compounding(times, p.freq ?? 2) : 1;
   return keyRateDurations(cashflows, times, continuousYield, keyLabels).map((k) => ({
     ...k,
     krd: k.krd / v,
@@ -173,8 +184,8 @@ export interface ScenarioRow {
  *  full reprice and the duration+convexity approximation of the % change
  *  (ΔP/P ≈ −D·Δy + ½·C·Δy²) so the UI can show how the quadratic tracks. */
 export function scenarioShift(params: BondParams, shiftsBps: number[]): ScenarioRow[] {
-  const freq = params.freq ?? 2;
   const { cashflows, times, price: basePrice, duration: dur, convexity: conv } = bondAnalytics(params);
+  const freq = compounding(times, params.freq ?? 2);
 
   return shiftsBps.map((shiftBps) => {
     const dy = shiftBps / 10_000;
@@ -273,22 +284,15 @@ export function couponIncome(face: number, coupon: number): number {
   return face * coupon;
 }
 
-/** Solve for the yield that reprices the bond to a target price, quoted in `convention`.
+/** Solve for the yield that reprices the bond to a target price, quoted in the bond's convention.
  *  Price is monotonically decreasing in yield, so a bisection is robust. */
-export function solveYield(
-  face: number,
-  coupon: number,
-  years: number,
-  freq: number,
-  targetPrice: number,
-  convention: YieldConvention = "continuous",
-): number {
-  const yc = solveContinuousYield(face, coupon, years, freq, targetPrice);
-  return convention === "street" ? fromContinuous(yc, freq) : yc;
+export function solveYield(bond: BondTerms, targetPrice: number): number {
+  const { cashflows, times } = flows(bond);
+  const yc = solveContinuousYield(cashflows, times, targetPrice);
+  return bond.convention === "street" ? fromContinuous(yc, compounding(times, bond.freq ?? 2)) : yc;
 }
 
-function solveContinuousYield(face: number, coupon: number, years: number, freq: number, targetPrice: number): number {
-  const { cashflows, times } = bondCashflows(face, coupon, years, freq);
+function solveContinuousYield(cashflows: number[], times: number[], targetPrice: number): number {
   const priceAt = (y: number) => priceFromCashflows(cashflows, times, y);
   let lo = -0.5;
   let hi = 2.0;
@@ -309,18 +313,12 @@ export interface PriceYieldPoint {
 }
 
 /** Price as a function of the quoted yield — the convexity "bowl". */
-export function priceYieldCurve(
-  face: number,
-  coupon: number,
-  years: number,
-  freq: number,
-  yields: number[],
-  convention: YieldConvention = "continuous",
-): PriceYieldPoint[] {
-  const { cashflows, times } = bondCashflows(face, coupon, years, freq);
+export function priceYieldCurve(bond: BondTerms, yields: number[]): PriceYieldPoint[] {
+  const { cashflows, times } = flows(bond);
+  const freq = compounding(times, bond.freq ?? 2);
   return yields.map((y) => ({
     yield: y,
-    price: priceFromCashflows(cashflows, times, quotedToContinuous(y, freq, convention)),
+    price: priceFromCashflows(cashflows, times, quotedToContinuous(y, freq, bond.convention ?? "continuous")),
   }));
 }
 
@@ -361,9 +359,9 @@ export function horizonReturn(
   shiftBps: number,
   { reinvest = false }: { reinvest?: boolean } = {},
 ): HorizonResult {
-  const freq = params.freq ?? 2;
   const convention = params.convention ?? "continuous";
   const { cashflows, times, price: initialPrice, continuousYield } = bondAnalytics(params);
+  const freq = compounding(times, params.freq ?? 2);
   const newYield = quotedToContinuous(params.yield_ + shiftBps / 10_000, freq, convention);
 
   let income = 0;

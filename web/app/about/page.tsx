@@ -130,6 +130,18 @@ export default function AboutPage() {
               C = Σ t<sub>i</sub> · (t<sub>i</sub> + 1/m) · PV<sub>i</sub> / (P · (1 + y/m)<sup>2</sup>)
             </Formula>
             <p>
+              <strong>Between coupon dates</strong>, the first payment is only part of a period away. With A days of interest accrued in a coupon period of E days, every exponent
+              shortens by A/E, and the seller is owed the interest earned so far:
+            </p>
+            <Formula>
+              P<sub>full</sub> = Σ CF<sub>i</sub> · (1 + y/m)<sup>−(i − A/E)</sup> &nbsp;&nbsp;&nbsp; accrued = coupon/m · A/E &nbsp;&nbsp;&nbsp; P<sub>clean</sub> = P<sub>full</sub> −
+              accrued
+            </Formula>
+            <p>
+              Here i counts the remaining coupons. Days are counted actual/actual, as for Treasuries, or 30/360, as for most U.S. corporate bonds. In the last coupon period the yield is
+              simple interest. Settlement is set to the next business day until you change it. Prices, accrued interest, duration and convexity are tested against QuantLib, an open-source pricing library.
+            </p>
+            <p>
               <strong>Scenarios</strong> discount every payment again at the new yield. The estimate beside them uses only the two risk numbers, so you can see how good the shortcut is:
             </p>
             <Formula>
@@ -245,7 +257,10 @@ export default function AboutPage() {
 
           <Section id="limits" title="What’s left out">
             <ul className="list-disc space-y-2 pl-5 marker:text-faint">
-              <li>Bonds are priced on a coupon date: no accrued interest, day counts or settlement lag, so clean and dirty price are the same.</li>
+              <li>
+                Only the pricing page settles between coupon dates. The portfolio, and bonds priced by years to maturity, assume a coupon was just paid, so there’s no accrued interest.
+              </li>
+              <li>A payment that falls on a weekend or holiday is valued on its scheduled date, as quoted yields assume.</li>
               <li>Each bond is discounted at one yield, not payment by payment off the zero curve.</li>
               <li>The Treasury’s par curve is fitted to market prices. It isn’t the yield of one particular bond, and it doesn’t show bid and ask or on-the-run premiums.</li>
               <li>Carry uses one repo rate for every maturity, with no haircut and no specials.</li>

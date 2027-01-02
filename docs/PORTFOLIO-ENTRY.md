@@ -28,7 +28,7 @@ site.
   the data; the trade's terms and the method are one step away.
 - **Charts from scratch.** D3 computes scales and paths, React renders the SVG. Read any chart with a
   mouse, a finger or the arrow keys, and download it as PNG or CSV.
-- **Tested.** 424 unit tests, and browser tests on every page at desktop and phone width with
+- **Tested.** 461 unit tests, and browser tests on every page at desktop and phone width with
   accessibility checks in light and dark. All of it runs on every push.
 - **Every view is a link.** Inputs live in the URL, so a bond, portfolio or scenario can be shared.
 - **A language model kept on a short leash.** The assistant builds charts from plain English, but can
@@ -50,6 +50,7 @@ Deep links that show the depth in one click:
 
 - [A 100 bp bear steepener and its effect on 2Y–30Y bonds](https://bondviz.nikolayvalev.com/yield-curve?shock=bear-steepener&bp=100)
 - [A 30-year 3% bond priced at a 4.5% yield, with its key-rate risk](https://bondviz.nikolayvalev.com/pricing?coupon=3&years=30&yield=4.5)
+- [A 10-year note between coupons: clean price, accrued interest, full price](https://bondviz.nikolayvalev.com/pricing?term=dates&settle=2027-01-04&mat=2036-11-15&coupon=4.25&yield=5.21)
 - [The recession signal since 1990](https://bondviz.nikolayvalev.com/signal)
 
 ## Screenshots

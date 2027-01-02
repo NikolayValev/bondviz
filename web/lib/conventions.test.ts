@@ -58,7 +58,7 @@ describe("street convention", () => {
 
   it("solves the quoted yield back from its price", () => {
     const p = street({ yield_: 0.0506, coupon: 0.04, years: 30 });
-    expect(solveYield(100, 0.04, 30, 2, bondAnalytics(p).price, "street")).toBeCloseTo(0.0506, 9);
+    expect(solveYield(p, bondAnalytics(p).price)).toBeCloseTo(0.0506, 9);
   });
 
   it("key-rate durations sum to duration, and their dollars to DV01", () => {
@@ -72,7 +72,7 @@ describe("street convention", () => {
   it("reprices scenarios and the price–yield curve in the same convention", () => {
     const [up] = scenarioShift(street(), [100]);
     expect(up.newPrice).toBeCloseTo(textbook(street({ yield_: 0.06 })), 10);
-    expect(priceYieldCurve(100, 0.05, 10, 2, [0.06], "street")[0].price).toBeCloseTo(up.newPrice, 10);
+    expect(priceYieldCurve(street(), [0.06])[0].price).toBeCloseTo(up.newPrice, 10);
   });
 
   it("earns exactly the starting yield when held with reinvestment and no shift", () => {

@@ -56,7 +56,7 @@ export const TOOLS: Tool[] = [
     nav: "Bond pricing",
     title: "Bond pricing",
     question: "What happens to a bond when yields rise?",
-    description: "Price any fixed-coupon bond and see its duration, convexity, DV01, key-rate risk, rate scenarios and holding-period return.",
+    description: "Price any fixed-coupon bond, accrued interest included, and see its duration, convexity, DV01, key-rate risk, rate scenarios and holding-period return.",
     group: "Risk",
   },
   {

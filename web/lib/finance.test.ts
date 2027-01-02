@@ -143,17 +143,17 @@ describe("currentYield & couponIncome", () => {
 describe("solveYield", () => {
   it("round-trips: price at y0 solves back to y0", () => {
     const price = pvContinuous(1000, 0.05, 0.037, 10, 2);
-    expect(solveYield(1000, 0.05, 10, 2, price)).toBeCloseTo(0.037, 6);
+    expect(solveYield({ face: 1000, coupon: 0.05, years: 10, freq: 2 }, price)).toBeCloseTo(0.037, 6);
   });
   it("a price below par implies a yield above the coupon", () => {
     const price = pvContinuous(1000, 0.05, 0.06, 8, 2);
-    expect(solveYield(1000, 0.05, 8, 2, price)).toBeGreaterThan(0.05);
+    expect(solveYield({ face: 1000, coupon: 0.05, years: 8, freq: 2 }, price)).toBeGreaterThan(0.05);
   });
 });
 
 describe("priceYieldCurve", () => {
   it("is downward sloping and matches pvContinuous at each yield", () => {
-    const pts = priceYieldCurve(1000, 0.05, 10, 2, [0.02, 0.04, 0.06]);
+    const pts = priceYieldCurve({ face: 1000, coupon: 0.05, years: 10, freq: 2 }, [0.02, 0.04, 0.06]);
     expect(pts[0].price).toBeGreaterThan(pts[2].price);
     expect(pts[1].price).toBeCloseTo(pvContinuous(1000, 0.05, 0.04, 10, 2), 9);
   });
